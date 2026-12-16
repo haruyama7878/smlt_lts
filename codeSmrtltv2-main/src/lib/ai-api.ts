@@ -204,7 +204,7 @@ async function requestOpenAIChat(
   return null;
 }
 
-async function fetchParsedAIChat(
+export async function fetchParsedAIChat(
   messages: OllamaMessage[],
   temperature: number,
   format: OllamaFormat = "json",

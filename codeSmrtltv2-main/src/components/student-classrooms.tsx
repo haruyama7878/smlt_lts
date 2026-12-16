@@ -2,9 +2,16 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { Assignment } from "@/lib/assignment-data";
-import { smartLotusApi, type ClassroomInvitation } from "@/lib/api";
+import { smartLotusApi, type ClassroomInvitation, type ClassroomMaterialItem } from "@/lib/api";
 import type { Classroom } from "@/lib/student-data";
+import type { CourseLessonRecord } from "@/lib/course-lesson-types";
 import { Icon } from "./icons";
+import QrScannerModal from "./qr-scanner-modal";
+import { MATERIAL_CATEGORIES, MaterialReaderModal } from "./classroom-materials-section";
+import ClassroomLessonReaderModal from "./classroom-lesson-reader-modal";
+import StudentPracticeModal from "./student-practice-modal";
+
+type DetailModalTab = "assignments" | "lessons" | "materials" | "overview" | "members" | "qa";
 
 type ClassFilterTab = "all" | "pending" | "completed" | "favorites";
 type ExamFilterTab = "all" | "pending" | "completed" | "adaptive";
@@ -122,14 +129,16 @@ function formatDateTime(value: string) {
 }
 
 async function fetchClassroomBundle() {
-  const [classRes, assignRes, codeRes, inviteRes] = await Promise.allSettled([
-    smartLotusApi.getClassrooms(),
+  const [classRes, assignRes, codeRes, inviteRes, materialRes, lessonRes] = await Promise.allSettled([
+    smartLotusApi.getClassrooms("regular"),
     smartLotusApi.getAssignments(),
     smartLotusApi.getStudentCode(),
     smartLotusApi.getClassroomInvitations(),
+    smartLotusApi.getPublicMaterials(),
+    smartLotusApi.getCourseLessons(),
   ]);
 
-  return { classRes, assignRes, codeRes, inviteRes };
+  return { classRes, assignRes, codeRes, inviteRes, materialRes, lessonRes };
 }
 
 export default function StudentClassrooms({
@@ -160,11 +169,21 @@ export default function StudentClassrooms({
   const [joining, setJoining] = useState(false);
 
   const [detailClassId, setDetailClassId] = useState<string | null>(null);
-  const [detailModalTab, setDetailModalTab] = useState<"assignments" | "overview" | "members" | "qa">(
-    "assignments"
-  );
+  const [detailModalTab, setDetailModalTab] = useState<DetailModalTab>("assignments");
   const [questionInput, setQuestionInput] = useState("");
   const [certificateClassId, setCertificateClassId] = useState<string | null>(null);
+
+  const [publicMaterials, setPublicMaterials] = useState<ClassroomMaterialItem[]>([]);
+  const [courseLessons, setCourseLessons] = useState<CourseLessonRecord[]>([]);
+  const [materialSearch, setMaterialSearch] = useState("");
+  const [showScanner, setShowScanner] = useState(false);
+  const [readingMaterial, setReadingMaterial] = useState<ClassroomMaterialItem | null>(null);
+  const [readingLesson, setReadingLesson] = useState<CourseLessonRecord | null>(null);
+  const [practiceTarget, setPracticeTarget] = useState<{
+    classroomId: number;
+    classroomName: string;
+    lessons: CourseLessonRecord[];
+  } | null>(null);
 
   const [favorites, setFavorites] = useState<string[]>(() => {
     if (typeof window === "undefined") return [];
@@ -199,7 +218,17 @@ export default function StudentClassrooms({
     assignRes: PromiseSettledResult<{ assignments: Assignment[] }>;
     codeRes: PromiseSettledResult<{ studentCode: string }>;
     inviteRes: PromiseSettledResult<{ invitations: ClassroomInvitation[] }>;
+    materialRes: PromiseSettledResult<{ materials: ClassroomMaterialItem[] }>;
+    lessonRes: PromiseSettledResult<{ lessons: CourseLessonRecord[] }>;
   }) {
+    if (bundle.materialRes.status === "fulfilled") {
+      setPublicMaterials(bundle.materialRes.value.materials);
+    }
+
+    if (bundle.lessonRes.status === "fulfilled") {
+      setCourseLessons(bundle.lessonRes.value.lessons);
+    }
+
     if (bundle.classRes.status === "fulfilled") {
       setClassrooms(bundle.classRes.value.classrooms);
       setError("");
@@ -236,7 +265,24 @@ export default function StudentClassrooms({
 
   useEffect(() => {
     let cancelled = false;
-    void fetchClassroomBundle().then((bundle) => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const codeFromUrl = (urlParams.get("joinCode") || urlParams.get("code") || "").trim().toUpperCase();
+    if (codeFromUrl) {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+
+    const joinFromUrl = codeFromUrl
+      ? smartLotusApi
+          .joinClassroom(codeFromUrl)
+          .then((res) => {
+            if (!cancelled) setNotice(`Đã tham gia lớp ${res.classroom.name} thành công!`);
+          })
+          .catch((joinErr: unknown) => {
+            if (!cancelled) setError(joinErr instanceof Error ? joinErr.message : "Không thể tham gia lớp học");
+          })
+      : Promise.resolve();
+
+    void joinFromUrl.then(fetchClassroomBundle).then((bundle) => {
       if (cancelled) return;
       applyBundle(bundle);
       void smartLotusApi
@@ -290,7 +336,17 @@ export default function StudentClassrooms({
 
   async function handleJoinByCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const cleaned = joinCode.trim().toUpperCase();
+    await joinWithCode(joinCode);
+  }
+
+  function handleQrScanned(detectedCode: string) {
+    setShowScanner(false);
+    setJoinCode(detectedCode.toUpperCase());
+    void joinWithCode(detectedCode);
+  }
+
+  async function joinWithCode(rawCode: string) {
+    const cleaned = rawCode.trim().toUpperCase();
     if (!cleaned) {
       setJoinError("Vui lòng nhập mã lớp do giáo viên cung cấp.");
       return;
@@ -487,7 +543,44 @@ export default function StudentClassrooms({
     [certificateClassId, enrichedClasses]
   );
 
-  function openClassDetail(classId: string, tab: "assignments" | "overview" | "members" | "qa" = "assignments") {
+  const lessonsByClass = useMemo(() => {
+    const map = new Map<string, CourseLessonRecord[]>();
+    for (const lesson of courseLessons) {
+      const key = String(lesson.classroomId ?? "");
+      const group = map.get(key) ?? [];
+      group.push(lesson);
+      map.set(key, group);
+    }
+    return map;
+  }, [courseLessons]);
+
+  const materialsByClass = useMemo(() => {
+    const map = new Map<string, ClassroomMaterialItem[]>();
+    for (const mat of publicMaterials) {
+      const key = String(mat.classroomId);
+      const group = map.get(key) ?? [];
+      group.push(mat);
+      map.set(key, group);
+    }
+    return map;
+  }, [publicMaterials]);
+
+  const filteredPublicMaterials = useMemo(() => {
+    const q = materialSearch.trim().toLowerCase();
+    if (!q) return publicMaterials;
+    return publicMaterials.filter(
+      (m) =>
+        m.title.toLowerCase().includes(q) ||
+        (m.description || "").toLowerCase().includes(q) ||
+        (m.classroomName || "").toLowerCase().includes(q) ||
+        m.teacherName.toLowerCase().includes(q)
+    );
+  }, [publicMaterials, materialSearch]);
+
+  const detailLessons = detailClass ? lessonsByClass.get(detailClass.classroom.id) ?? [] : [];
+  const detailMaterials = detailClass ? materialsByClass.get(detailClass.classroom.id) ?? [] : [];
+
+  function openClassDetail(classId: string, tab: DetailModalTab = "assignments") {
     setDetailClassId(classId);
     setDetailModalTab(tab);
   }
@@ -550,6 +643,15 @@ export default function StudentClassrooms({
               >
                 <Icon name="key" size={16} />
                 <span>Nhập mã tham gia lớp</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowScanner(true)}
+                className="inline-flex items-center gap-2 rounded-2xl bg-amber-300 px-4 py-3 text-xs sm:text-sm font-extrabold text-violet-900 shadow-lg transition-all hover:-translate-y-0.5 hover:bg-amber-200 cursor-pointer"
+              >
+                <Icon name="grid" size={16} />
+                <span>Quét mã QR</span>
               </button>
 
               <button
@@ -1048,6 +1150,26 @@ export default function StudentClassrooms({
                         />
                       </div>
                     </div>
+
+                    {/* Lessons & materials shortcuts */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openClassDetail(classroom.id, "lessons")}
+                        className="flex items-center justify-center gap-1.5 rounded-xl border border-indigo-100 bg-indigo-50/70 px-2 py-2 text-[11.5px] font-bold text-indigo-700 transition-colors hover:bg-indigo-100 cursor-pointer"
+                      >
+                        <Icon name="book" size={13} />
+                        <span>{(lessonsByClass.get(classroom.id) ?? []).length} bài học</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openClassDetail(classroom.id, "materials")}
+                        className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-100 bg-amber-50/80 px-2 py-2 text-[11.5px] font-bold text-amber-700 transition-colors hover:bg-amber-100 cursor-pointer"
+                      >
+                        <Icon name="star" size={13} />
+                        <span>{(materialsByClass.get(classroom.id) ?? []).length} tài liệu</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -1340,6 +1462,116 @@ export default function StudentClassrooms({
         </div>
       </section>
 
+      {/* Public Materials Bento */}
+      <section className="rounded-3xl bg-white border border-violet-100/90 shadow-[0_10px_30px_-10px_rgba(109,40,217,0.08)] p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-violet-500">Thư viện công khai</div>
+            <h2 className="text-base font-extrabold text-slate-900">
+              Tài liệu từ giáo viên ({filteredPublicMaterials.length})
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Tài liệu giáo viên chia sẻ để bạn đọc và ôn tập trực tiếp.
+            </p>
+          </div>
+          <label className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 sm:w-72">
+            <Icon name="search" size={15} className="text-slate-400" />
+            <input
+              type="text"
+              value={materialSearch}
+              onChange={(e) => setMaterialSearch(e.target.value)}
+              placeholder="Tìm tài liệu, lớp, giáo viên..."
+              aria-label="Tìm tài liệu công khai"
+              className="flex-1 min-w-0 bg-transparent text-xs outline-none"
+            />
+          </label>
+        </div>
+
+        {loading ? (
+          <div className="rounded-2xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-400">
+            Đang tải tài liệu...
+          </div>
+        ) : filteredPublicMaterials.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-400">
+            {publicMaterials.length === 0 ? "Chưa có tài liệu công khai nào." : "Không tìm thấy tài liệu phù hợp."}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+            {filteredPublicMaterials.map((mat) => {
+              const meta = MATERIAL_CATEGORIES[mat.category] ?? MATERIAL_CATEGORIES.document;
+              return (
+                <article
+                  key={mat.id}
+                  className="flex flex-col gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 transition-all hover:-translate-y-0.5 hover:shadow-md"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold"
+                      style={{ background: meta.bg, color: meta.color }}
+                    >
+                      {meta.icon} {meta.label}
+                    </span>
+                    {mat.classroomName && (
+                      <span className="rounded-lg bg-violet-50 px-2 py-0.5 text-[11px] font-bold text-violet-700">
+                        Lớp {mat.classroomName}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-sm font-extrabold text-slate-900 leading-snug">{mat.title}</h3>
+                  {mat.description && <p className="text-xs text-slate-500 line-clamp-2">{mat.description}</p>}
+                  <div className="mt-auto flex flex-wrap gap-x-3 gap-y-1 pt-1 text-[11px] text-slate-400">
+                    <span>GV: {mat.teacherName}</span>
+                    <span>{new Date(mat.createdAt).toLocaleDateString("vi-VN")}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setReadingMaterial(mat)}
+                    className="mt-1 rounded-xl border border-violet-200 bg-white py-2 text-xs font-bold text-violet-700 hover:bg-violet-50 cursor-pointer"
+                  >
+                    Đọc tài liệu
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {showScanner && (
+        <QrScannerModal
+          onClose={() => setShowScanner(false)}
+          onCodeDetected={handleQrScanned}
+          onToast={setNotice}
+        />
+      )}
+
+      {readingMaterial && (
+        <MaterialReaderModal material={readingMaterial} onClose={() => setReadingMaterial(null)} />
+      )}
+
+      {readingLesson && (
+        <ClassroomLessonReaderModal
+          lesson={readingLesson}
+          onClose={() => setReadingLesson(null)}
+          onCompleted={(progress) => {
+            setCourseLessons((prev) =>
+              prev.map((item) => (item.id === readingLesson.id ? { ...item, studentProgress: progress } : item))
+            );
+          }}
+          onToast={setNotice}
+        />
+      )}
+
+      {practiceTarget && (
+        <StudentPracticeModal
+          classroomId={practiceTarget.classroomId}
+          classroomName={practiceTarget.classroomName}
+          lessons={practiceTarget.lessons}
+          onClose={() => setPracticeTarget(null)}
+          onToast={setNotice}
+        />
+      )}
+
       {/* Class Detail Modal */}
       {detailClass && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -1398,6 +1630,8 @@ export default function StudentClassrooms({
             <div className="flex border-b border-slate-100 bg-slate-50/80 px-6 shrink-0 overflow-x-auto">
               {[
                 { id: "assignments" as const, label: `Bài tập (${detailClass.assignments.length})` },
+                { id: "lessons" as const, label: `Bài học (${detailLessons.length})` },
+                { id: "materials" as const, label: `Tài liệu (${detailMaterials.length})` },
                 { id: "overview" as const, label: "Tổng quan lớp" },
                 { id: "members" as const, label: `Bạn cùng lớp (${detailClass.studentCount})` },
                 { id: "qa" as const, label: "Hỏi đáp & Đánh giá" },
@@ -1418,6 +1652,97 @@ export default function StudentClassrooms({
             </div>
 
             <div className="p-6 overflow-y-auto flex-1 space-y-4">
+              {detailModalTab === "lessons" && (
+                <div className="space-y-3">
+                  {detailLessons.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400">
+                      Giáo viên chưa tạo bài học nào trong lớp này.
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPracticeTarget({
+                            classroomId: Number(detailClass.classroom.id),
+                            classroomName: detailClass.classroom.name,
+                            lessons: detailLessons,
+                          })
+                        }
+                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 py-3 px-4 text-xs font-bold text-white shadow-md shadow-violet-200 transition-all hover:from-violet-700 hover:to-indigo-700 cursor-pointer"
+                      >
+                        <Icon name="target" size={15} />
+                        <span>Tự tạo đề luyện tập theo các bài đã học</span>
+                      </button>
+                      {detailLessons.map((lesson) => (
+                        <div
+                          key={lesson.id}
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-3.5"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-sm font-bold text-slate-800">
+                              Bài {lesson.lessonNumber}: {lesson.title}
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              {lesson.miniTest.length > 0 ? `${lesson.miniTest.length} câu test cuối bài` : "Bài đọc"}
+                              {lesson.studentProgress ? ` · Đạt ${lesson.studentProgress.score}%` : ""}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setReadingLesson(lesson)}
+                            className={`rounded-xl px-4 py-2 text-xs font-bold shrink-0 cursor-pointer transition-colors ${
+                              lesson.studentProgress
+                                ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
+                                : "bg-violet-600 text-white hover:bg-violet-700"
+                            }`}
+                          >
+                            {lesson.studentProgress ? "Xem lại" : "Học ngay"}
+                          </button>
+                        </div>
+                      ))}
+                    </>
+                  )}
+                </div>
+              )}
+
+              {detailModalTab === "materials" && (
+                <div className="space-y-3">
+                  {detailMaterials.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400">
+                      Giáo viên chưa đăng tài liệu công khai cho lớp này.
+                    </div>
+                  ) : (
+                    detailMaterials.map((mat) => {
+                      const meta = MATERIAL_CATEGORIES[mat.category] ?? MATERIAL_CATEGORIES.document;
+                      return (
+                        <div
+                          key={mat.id}
+                          className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-3.5"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-sm font-bold text-slate-800 truncate">
+                              {meta.icon} {mat.title}
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              {mat.fileName || meta.label}
+                              {mat.fileSize ? ` · ${mat.fileSize}` : ""}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setReadingMaterial(mat)}
+                            className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-2 text-xs font-bold text-violet-700 hover:bg-violet-100 shrink-0 cursor-pointer"
+                          >
+                            Đọc
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+
               {detailModalTab === "assignments" && (
                 <div className="space-y-3">
                   {detailClass.assignments.length === 0 ? (

@@ -2407,3 +2407,9 @@
 .ai-rag-clear-btn:hover {
   background: #fee2e2 !important;
 }
+
+@keyframes scanPulse {
+  0% { transform: translateY(0); opacity: 0.3; }
+  50% { transform: translateY(178px); opacity: 1; }
+  100% { transform: translateY(0); opacity: 0.3; }
+}

@@ -5,6 +5,7 @@ import { Icon } from "./icons";
 import StudentManagement from "./student-management";
 import { classColorPalette, type Classroom } from "@/lib/student-data";
 import { smartLotusApi } from "@/lib/api";
+import ClassroomQrModal from "./classroom-qr-modal";
 
 type ClassModalState = { mode: "create" } | { mode: "edit"; classroom: Classroom } | null;
 
@@ -14,12 +15,13 @@ export default function Classroom() {
   const [modal, setModal] = useState<ClassModalState>(null);
   const [createdClassroom, setCreatedClassroom] = useState<Classroom | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Classroom | null>(null);
+  const [qrClassroom, setQrClassroom] = useState<Classroom | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    void smartLotusApi.getClassrooms().then(({ classrooms: items }) => {
+    void smartLotusApi.getClassrooms("regular").then(({ classrooms: items }) => {
       if (!active) return;
       setClassrooms(items);
       setError("");
@@ -60,14 +62,22 @@ export default function Classroom() {
 
   if (selectedClass) {
     return (
-      <StudentManagement
-        classId={selectedClass.id}
-        classLabel={selectedClass.label}
-        classTitle={selectedClass.name}
-        classSubtitle={selectedClass.description}
-        onBack={() => setSelectedClass(null)}
-        serverManaged
-      />
+      <>
+        <StudentManagement
+          classId={selectedClass.id}
+          classLabel={selectedClass.label}
+          classTitle={selectedClass.name}
+          classSubtitle={selectedClass.description}
+          classStartDate={selectedClass.startDate}
+          classEndDate={selectedClass.endDate}
+          onBack={() => setSelectedClass(null)}
+          onOpenQr={() => setQrClassroom(selectedClass)}
+          serverManaged
+        />
+        {qrClassroom && (
+          <ClassroomQrModal classroom={qrClassroom} onClose={() => setQrClassroom(null)} />
+        )}
+      </>
     );
   }
 
@@ -95,6 +105,7 @@ export default function Classroom() {
             onOpen={() => setSelectedClass(classroom)}
             onRename={() => setModal({ mode: "edit", classroom })}
             onDelete={() => setConfirmDelete(classroom)}
+            onShowQr={() => setQrClassroom(classroom)}
           />
         ))}
         <button className="classroom-card classroom-create" onClick={() => setModal({ mode: "create" })}>
@@ -106,19 +117,51 @@ export default function Classroom() {
 
       {modal && <ClassFormModal modal={modal} onClose={() => setModal(null)} onSaved={saveClassroom} />}
       {createdClassroom && (
-        <ClassCreatedModal classroom={createdClassroom} onClose={() => setCreatedClassroom(null)} />
+        <ClassCreatedModal
+          classroom={createdClassroom}
+          onClose={() => setCreatedClassroom(null)}
+          onOpenQr={() => setQrClassroom(createdClassroom)}
+        />
       )}
       {confirmDelete && <ConfirmDeleteClass classroom={confirmDelete} onCancel={() => setConfirmDelete(null)} onConfirm={() => removeClassroom(confirmDelete.id)} />}
+      {qrClassroom && (
+        <ClassroomQrModal classroom={qrClassroom} onClose={() => setQrClassroom(null)} />
+      )}
     </div>
   );
 }
 
-function ClassCard({ classroom, studentCount, onOpen, onRename, onDelete }: { classroom: Classroom; studentCount: number; onOpen: () => void; onRename: () => void; onDelete: () => void }) {
+function ClassCard({
+  classroom,
+  studentCount,
+  onOpen,
+  onRename,
+  onDelete,
+  onShowQr,
+}: {
+  classroom: Classroom;
+  studentCount: number;
+  onOpen: () => void;
+  onRename: () => void;
+  onDelete: () => void;
+  onShowQr: () => void;
+}) {
   return (
     <article className="classroom-card">
       <div className={`classroom-card-banner tone-${classroom.color}`}>
         <span className="classroom-card-banner-title">{classroom.name}</span>
         <div className="classroom-card-menu">
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onShowQr();
+            }}
+            title="Xem mã QR tham gia lớp"
+            aria-label={`Mã QR ${classroom.name}`}
+          >
+            <span style={{ fontSize: "14px" }}>📷</span>
+          </button>
           <button onClick={(event) => { event.stopPropagation(); onRename(); }} aria-label={`Đổi tên ${classroom.name}`}><Icon name="edit" size={14} /></button>
           <button onClick={(event) => { event.stopPropagation(); onDelete(); }} aria-label={`Xoá ${classroom.name}`}><Icon name="trash" size={14} /></button>
         </div>
@@ -131,7 +174,36 @@ function ClassCard({ classroom, studentCount, onOpen, onRename, onDelete }: { cl
           <span className="classroom-card-count">{studentCount} học sinh</span>
           {classroom.schoolCode && <span className="classroom-join-code">Mã trường: <strong>{classroom.schoolCode}</strong></span>}
           {classroom.classCode && <span className="classroom-join-code">Mã lớp: <strong>{classroom.classCode}</strong></span>}
-          {classroom.joinCode && <span className="classroom-join-code">Mã tham gia: <strong>{classroom.joinCode}</strong></span>}
+          {(classroom.startDate || classroom.endDate) && (
+            <div style={{ fontSize: "11px", color: "#6d28d9", fontWeight: 650, marginTop: "3px" }}>
+              📅 {classroom.startDate ? new Date(classroom.startDate).toLocaleDateString("vi-VN") : "—"} → {classroom.endDate ? new Date(classroom.endDate).toLocaleDateString("vi-VN") : "Chưa đặt"}
+            </div>
+          )}
+          {classroom.joinCode && (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: "4px" }}>
+              <span className="classroom-join-code">Mã: <strong>{classroom.joinCode}</strong></span>
+              <span
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onShowQr();
+                }}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "4px",
+                  padding: "3px 8px",
+                  background: "#f3e8ff",
+                  color: "#7c3aed",
+                  borderRadius: "6px",
+                  fontSize: "11px",
+                  fontWeight: 750,
+                  cursor: "pointer",
+                }}
+              >
+                📷 Mã QR
+              </span>
+            </div>
+          )}
         </span>
         <span className="classroom-card-arrow"><Icon name="arrow" size={16} /></span>
       </button>
@@ -144,6 +216,8 @@ function ClassFormModal({ modal, onClose, onSaved }: { modal: Exclude<ClassModal
   const [name, setName] = useState(editing?.name ?? "");
   const [subject, setSubject] = useState(editing?.subject ?? "Toán");
   const [description, setDescription] = useState(editing?.description ?? "");
+  const [startDate, setStartDate] = useState(editing?.startDate ?? "");
+  const [endDate, setEndDate] = useState(editing?.endDate ?? "");
   const [color, setColor] = useState(editing?.color ?? classColorPalette[0]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -151,6 +225,9 @@ function ClassFormModal({ modal, onClose, onSaved }: { modal: Exclude<ClassModal
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!name.trim()) return setError("Vui lòng nhập tên lớp học.");
+    if (startDate && endDate && endDate < startDate) {
+      return setError("Thời gian kết thúc không được trước thời gian bắt đầu.");
+    }
     setSaving(true);
     setError("");
     try {
@@ -160,6 +237,8 @@ function ClassFormModal({ modal, onClose, onSaved }: { modal: Exclude<ClassModal
         label: editing?.label ?? name.trim().slice(0, 40).toUpperCase(),
         subject: subject.trim() || "Toán",
         description: description.trim(),
+        startDate: startDate || null,
+        endDate: endDate || null,
         color,
       });
     } catch (saveError) {
@@ -189,6 +268,14 @@ function ClassFormModal({ modal, onClose, onSaved }: { modal: Exclude<ClassModal
             Môn học
             <input type="text" value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="VD: Toán" />
           </label>
+          <label>
+            Thời gian bắt đầu
+            <input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} />
+          </label>
+          <label>
+            Thời gian kết thúc
+            <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
+          </label>
           <label className="full">
             Mô tả
             <input type="text" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="VD: Buổi sáng · GVCN Cô Thuỷ" />
@@ -213,7 +300,15 @@ function ClassFormModal({ modal, onClose, onSaved }: { modal: Exclude<ClassModal
   );
 }
 
-function ClassCreatedModal({ classroom, onClose }: { classroom: Classroom; onClose: () => void }) {
+function ClassCreatedModal({
+  classroom,
+  onClose,
+  onOpenQr,
+}: {
+  classroom: Classroom;
+  onClose: () => void;
+  onOpenQr?: () => void;
+}) {
   const [copyNotice, setCopyNotice] = useState("");
 
   async function copyJoinCode() {
@@ -234,13 +329,26 @@ function ClassCreatedModal({ classroom, onClose }: { classroom: Classroom; onClo
       <section className="student-modal class-created-modal" role="dialog" aria-modal="true" aria-labelledby="class-created-title" onClick={(event) => event.stopPropagation()}>
         <span className="section-kicker">TẠO LỚP THÀNH CÔNG</span>
         <h2 id="class-created-title">Mã tham gia lớp {classroom.name}</h2>
-        <p>Chia sẻ mã này với học sinh để các em tham gia lớp.</p>
+        <p>Chia sẻ mã này hoặc mã QR với học sinh để các em tham gia lớp.</p>
         <div className="class-created-code" aria-label={`Mã tham gia ${classroom.joinCode ?? "chưa có"}`}>
           {classroom.joinCode ?? "Chưa có mã"}
         </div>
         {copyNotice && <p className="class-created-copy-notice" role="status">{copyNotice}</p>}
-        <div className="student-modal-actions">
+        <div className="student-modal-actions" style={{ flexWrap: "wrap" }}>
           <button type="button" className="secondary-button" onClick={onClose}>Đóng</button>
+          {onOpenQr && (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => {
+                onClose();
+                onOpenQr();
+              }}
+              style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "#7c3aed", borderColor: "#c084fc" }}
+            >
+              📷 Xem mã QR
+            </button>
+          )}
           <button type="button" className="primary-button" onClick={() => void copyJoinCode()} disabled={!classroom.joinCode}>Sao chép mã</button>
         </div>
       </section>

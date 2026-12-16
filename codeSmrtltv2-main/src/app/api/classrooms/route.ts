@@ -12,6 +12,10 @@ function validClassroomInput(body: unknown): body is {
   subject: string;
   description: string;
   color: string;
+  isExtra?: boolean;
+  schedule?: string;
+  startDate?: string | null;
+  endDate?: string | null;
 } {
   if (!body || typeof body !== "object") return false;
   const value = body as Record<string, unknown>;
@@ -27,8 +31,18 @@ export async function GET(request: Request) {
   if (!authUser) return Response.json({ message: "Vui lòng đăng nhập" }, { status: 401 });
 
   try {
+    const { searchParams } = new URL(request.url);
+    const type = searchParams.get("type"); // "regular" | "extra" | "all"
     const user = await getOrCreateAppUser(authUser);
+
     if (user.role === "teacher" || user.role === "admin") {
+      let whereFilter = eq(classrooms.teacherId, user.id);
+      if (type === "regular") {
+        whereFilter = and(eq(classrooms.teacherId, user.id), eq(classrooms.isExtra, false)) as any;
+      } else if (type === "extra") {
+        whereFilter = and(eq(classrooms.teacherId, user.id), eq(classrooms.isExtra, true)) as any;
+      }
+
       const rows = await db
         .select({
           id: classrooms.id,
@@ -40,12 +54,17 @@ export async function GET(request: Request) {
           joinCode: classrooms.joinCode,
           schoolCode: classrooms.schoolCode,
           classCode: classrooms.classCode,
+          isExtra: classrooms.isExtra,
+          schedule: classrooms.schedule,
+          startDate: classrooms.startDate,
+          endDate: classrooms.endDate,
           studentCount: classroomMemberships.id,
         })
         .from(classrooms)
         .leftJoin(classroomMemberships, eq(classroomMemberships.classroomId, classrooms.id))
-        .where(eq(classrooms.teacherId, user.id))
+        .where(whereFilter)
         .orderBy(asc(classrooms.createdAt));
+
       const grouped = new Map<number, (typeof rows)[number] & { studentCount: number }>();
       for (const row of rows) {
         const existing = grouped.get(row.id);
@@ -77,6 +96,13 @@ export async function GET(request: Request) {
       return Response.json({ classrooms: list.map(({ studentCount, ...item }) => ({ ...item, id: String(item.id), studentCount })) });
     }
 
+    let studentWhere = eq(classroomMemberships.studentId, user.id);
+    if (type === "regular") {
+      studentWhere = and(eq(classroomMemberships.studentId, user.id), eq(classrooms.isExtra, false)) as any;
+    } else if (type === "extra") {
+      studentWhere = and(eq(classroomMemberships.studentId, user.id), eq(classrooms.isExtra, true)) as any;
+    }
+
     const memberships = await db
       .select({
         id: classrooms.id,
@@ -87,13 +113,17 @@ export async function GET(request: Request) {
         color: classrooms.color,
         schoolCode: classrooms.schoolCode,
         classCode: classrooms.classCode,
+        isExtra: classrooms.isExtra,
+        schedule: classrooms.schedule,
+        startDate: classrooms.startDate,
+        endDate: classrooms.endDate,
         teacherName: users.displayName,
         joinedAt: classroomMemberships.joinedAt,
       })
       .from(classroomMemberships)
       .innerJoin(classrooms, eq(classroomMemberships.classroomId, classrooms.id))
       .innerJoin(users, eq(classrooms.teacherId, users.id))
-      .where(eq(classroomMemberships.studentId, user.id))
+      .where(studentWhere)
       .orderBy(asc(classrooms.name));
 
     const existingClassroomIds = new Set(memberships.map((m) => m.id));
@@ -221,6 +251,10 @@ export async function POST(request: Request) {
     const cleanLabel = body.label.trim().toUpperCase();
     const schoolCode = user.schoolCode || null;
     const classCode = schoolCode ? `${schoolCode}-${cleanLabel.replace(/[^a-zA-Z0-9]/g, "").toUpperCase()}` : null;
+    const isExtra = Boolean(body.isExtra);
+    const schedule = typeof body.schedule === "string" ? body.schedule.trim().slice(0, 120) : null;
+    const startDate = typeof body.startDate === "string" && body.startDate.trim() ? body.startDate.trim().slice(0, 30) : null;
+    const endDate = typeof body.endDate === "string" && body.endDate.trim() ? body.endDate.trim().slice(0, 30) : null;
 
     const [created] = await db
       .insert(classrooms)
@@ -234,6 +268,10 @@ export async function POST(request: Request) {
         schoolCode,
         classCode,
         joinCode: randomBytes(5).toString("hex").toUpperCase(),
+        isExtra,
+        schedule,
+        startDate,
+        endDate,
       })
       .returning();
     return Response.json({ classroom: { ...created, id: String(created.id), studentCount: 0 } }, { status: 201 });
@@ -258,15 +296,29 @@ export async function PATCH(request: Request) {
     if (!validClassroomInput(value) || !Number.isSafeInteger(id) || id < 1) {
       return Response.json({ message: "Thông tin lớp học không hợp lệ" }, { status: 400 });
     }
+    const updateData: Record<string, unknown> = {
+      name: value.name.trim(),
+      label: value.label.trim().toUpperCase(),
+      subject: value.subject.trim(),
+      description: value.description.trim(),
+      color: value.color,
+    };
+    if (value.isExtra !== undefined) {
+      updateData.isExtra = Boolean(value.isExtra);
+    }
+    if (value.schedule !== undefined) {
+      updateData.schedule = typeof value.schedule === "string" ? value.schedule.trim().slice(0, 120) : null;
+    }
+    if (value.startDate !== undefined) {
+      updateData.startDate = typeof value.startDate === "string" && value.startDate.trim() ? value.startDate.trim().slice(0, 30) : null;
+    }
+    if (value.endDate !== undefined) {
+      updateData.endDate = typeof value.endDate === "string" && value.endDate.trim() ? value.endDate.trim().slice(0, 30) : null;
+    }
+
     const [updated] = await db
       .update(classrooms)
-      .set({
-        name: value.name.trim(),
-        label: value.label.trim().toUpperCase(),
-        subject: value.subject.trim(),
-        description: value.description.trim(),
-        color: value.color,
-      })
+      .set(updateData)
       .where(and(eq(classrooms.id, id), eq(classrooms.teacherId, user.id)))
       .returning();
     if (!updated) return Response.json({ message: "Không tìm thấy lớp học" }, { status: 404 });

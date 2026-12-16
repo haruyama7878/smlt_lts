@@ -61,6 +61,10 @@ export type Classroom = {
   teacherName?: string;
   studentCount?: number;
   isRegisteredClass?: boolean;
+  isExtra?: boolean;
+  schedule?: string;
+  startDate?: string | null;
+  endDate?: string | null;
 };
 
 export type ClassLearningProfile = {

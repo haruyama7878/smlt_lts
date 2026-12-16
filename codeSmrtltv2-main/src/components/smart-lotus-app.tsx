@@ -5,7 +5,7 @@ import { Icon, type IconName, LotusLogo, LotusMascot } from "./icons";
 import { curriculum, difficultyMeta, finalizeQuizSequence, getDefaultLessons, questions, type QuizQuestion, type SurveyQuestion } from "@/lib/learning-data";
 import { adminMetrics } from "@/lib/role-data";
 import { calculateQuestionScore, calculateQuizScore, formatDuration } from "@/lib/scoring";
-import { smartLotusApi, type AttemptPayload, type ClassroomInvitation, type DashboardData, type LessonRecord, type Role, type StudentClassroomRequest } from "@/lib/api";
+import { smartLotusApi, type AttemptPayload, type ClassroomActivityNotification, type ClassroomInvitation, type DashboardData, type LessonRecord, type Role, type StudentClassroomRequest } from "@/lib/api";
 import StudentExtraClasses from "./student-extra-classes";
 import TeacherExtraClasses from "./teacher-extra-classes";
 import StudentRequestModal from "./student-request-modal";
@@ -32,11 +32,12 @@ import AssignmentBuilder from "./assignment-builder";
 import TeacherOverview from "./teacher-overview";
 import PlacementSurvey from "./placement-survey";
 import StudentClassrooms from "./student-classrooms";
+import AiQuestionGenerator from "./ai-question-generator";
 import type { Assignment } from "@/lib/assignment-data";
 import { studentThemes } from "@/lib/student-data";
 
 type StudentView = "home" | "classrooms" | "extra_classes" | "exercises" | "roadmap" | "compete" | "achievements";
-type TeacherView = "overview" | "classes" | "assignments" | "extra_classes";
+type TeacherView = "overview" | "classes" | "assignments" | "extra_classes" | "ai_questions";
 type AdminView = "overview" | "users" | "content" | "data" | "config";
 type Screen = "app" | "quiz" | "result" | "survey" | "guide";
 type AuthMode = "login" | "register";
@@ -625,6 +626,9 @@ export default function SmartLotusApp() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [classroomInvitations, setClassroomInvitations] = useState<ClassroomInvitation[]>([]);
   const [teacherRequests, setTeacherRequests] = useState<StudentClassroomRequest[]>([]);
+  const [activityNotifications, setActivityNotifications] = useState<ClassroomActivityNotification[]>([]);
+  const [targetFeedClassId, setTargetFeedClassId] = useState<string | number | null>(null);
+  const [targetFeedPostId, setTargetFeedPostId] = useState<number | null>(null);
   const [selectedRequestModal, setSelectedRequestModal] = useState<StudentClassroomRequest | null>(null);
   const [profileEditorOpen, setProfileEditorOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -690,15 +694,30 @@ export default function SmartLotusApp() {
 
   const fetchTeacherRequests = useCallback(async () => {
     try {
-      const { requests } = await smartLotusApi.getClassroomRequests();
+      const [{ requests }, notifData] = await Promise.all([
+        smartLotusApi.getClassroomRequests().catch(() => ({ requests: [] })),
+        smartLotusApi.getClassroomNotifications().catch(() => ({ notifications: [], unreadCount: 0 })),
+      ]);
+
       setTeacherRequests(requests);
+      setActivityNotifications(notifData.notifications || []);
+
       const pending = requests.filter((r) => r.status === "pending");
       if (pending.some((r) => !knownTeacherRequests.current.has(r.id))) {
         setToast("Có học sinh gửi yêu cầu xin vào lớp học thêm mới!");
       }
-      knownTeacherRequests.current = new Set(requests.map((r) => r.id));
+
+      const unreadComments = (notifData.notifications || []).filter((n) => !n.isRead && n.type === "feed_comment");
+      if (unreadComments.some((n) => !knownTeacherRequests.current.has(`notif-${n.id}`))) {
+        setToast("Có học sinh vừa phản hồi trên bảng tin lớp học thêm!");
+      }
+
+      knownTeacherRequests.current = new Set([
+        ...requests.map((r) => r.id),
+        ...(notifData.notifications || []).map((n) => `notif-${n.id}`),
+      ]);
     } catch (error) {
-      console.error("Check classroom requests error", error);
+      console.error("Check classroom requests and notifications error", error);
     }
   }, []);
 
@@ -1608,6 +1627,28 @@ export default function SmartLotusApp() {
                   </span>
                 )}
               </button>
+              <button
+                className={`nav-item ${teacherView === "ai_questions" ? "active" : ""}`}
+                onClick={() => { setTeacherView("ai_questions"); setMobileOpen(false); }}
+              >
+                <Icon name="wand" />
+                <span>Tạo câu hỏi AI</span>
+                <span
+                  style={{
+                    marginLeft: "auto",
+                    background: "#f3e8ff",
+                    color: "#9333ea",
+                    fontSize: "10px",
+                    fontWeight: 800,
+                    padding: "2px 8px",
+                    borderRadius: "999px",
+                    letterSpacing: "0.5px",
+                    boxShadow: "0 1px 3px rgba(147, 51, 234, 0.12)",
+                  }}
+                >
+                  SỚM
+                </span>
+              </button>
             </>
           ) : (
             <>
@@ -1653,7 +1694,7 @@ export default function SmartLotusApp() {
             <div className="mobile-logo"><LotusLogo compact /></div>
             <div className="page-heading">
               <span>{role === "student" ? "Không gian học tập" : role === "teacher" ? "Trung tâm giáo viên" : "Bảng điều hành"}</span>
-              <strong>{role === "student" ? navItems.find((item) => item.id === view)?.label : role === "teacher" ? teacherView === "overview" ? "Tổng quan lớp" : teacherView === "classes" ? "Lớp học" : teacherView === "extra_classes" ? "Lớp học thêm" : "Bài tập" : adminView === "overview" ? "Tổng quan" : adminView === "users" ? "Người dùng" : adminView === "content" ? "Nội dung" : adminView === "data" ? "Dữ liệu" : "Cấu hình"}</strong>
+              <strong>{role === "student" ? navItems.find((item) => item.id === view)?.label : role === "teacher" ? teacherView === "overview" ? "Tổng quan lớp" : teacherView === "classes" ? "Lớp học" : teacherView === "extra_classes" ? "Lớp học thêm" : teacherView === "ai_questions" ? "Tạo câu hỏi AI" : "Bài tập" : adminView === "overview" ? "Tổng quan" : adminView === "users" ? "Người dùng" : adminView === "content" ? "Nội dung" : adminView === "data" ? "Dữ liệu" : "Cấu hình"}</strong>
             </div>
           </div>
           <div className="topbar-actions">
@@ -1666,16 +1707,23 @@ export default function SmartLotusApp() {
             <div className="notification-wrap">
               <button
                 className="icon-button notification-button"
-                aria-label={role === "student" ? "Thông báo lời mời vào lớp" : "Thông báo"}
+                aria-label={role === "student" ? "Thông báo lời mời vào lớp" : "Thông báo yêu cầu học sinh & hoạt động lớp"}
                 aria-expanded={notificationsOpen}
                 aria-haspopup="dialog"
                 onClick={() => {
-                  setNotificationsOpen((open) => !open);
+                  const nextOpen = !notificationsOpen;
+                  setNotificationsOpen(nextOpen);
                   setProfileOpen(false);
+                  if (nextOpen && (role === "teacher" || role === "admin")) {
+                    void fetchTeacherRequests();
+                  }
                 }}
               >
                 <Icon name="bell" />
-                {role === "student" && classroomInvitations.length > 0 && <span />}
+                {((role === "student" && classroomInvitations.length > 0) ||
+                  (role === "teacher" &&
+                    (teacherRequests.filter((r) => r.status === "pending").length > 0 ||
+                      activityNotifications.filter((n) => !n.isRead).length > 0))) && <span />}
               </button>
               {notificationsOpen && (
                 <div className="notification-panel" role="dialog" aria-label="Thông báo">
@@ -1684,6 +1732,15 @@ export default function SmartLotusApp() {
                     {role === "student" && classroomInvitations.length > 0 && (
                       <span>{classroomInvitations.length} mới</span>
                     )}
+                    {role === "teacher" &&
+                      teacherRequests.filter((r) => r.status === "pending").length +
+                        activityNotifications.filter((n) => !n.isRead).length > 0 && (
+                        <span>
+                          {teacherRequests.filter((r) => r.status === "pending").length +
+                            activityNotifications.filter((n) => !n.isRead).length}{" "}
+                          mới
+                        </span>
+                      )}
                   </div>
                   {role === "student" && classroomInvitations.length > 0 ? (
                     <div className="notification-list">
@@ -1702,6 +1759,74 @@ export default function SmartLotusApp() {
                             <small>{invitation.teacherName} · {invitation.subject}</small>
                             <time dateTime={invitation.createdAt}>
                               {new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: "short" }).format(new Date(invitation.createdAt))}
+                            </time>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : role === "teacher" &&
+                    (activityNotifications.length > 0 || teacherRequests.filter((r) => r.status === "pending").length > 0) ? (
+                    <div className="notification-list">
+                      {/* 1. THÔNG BÁO BÌNH LUẬN TRÊN BẢNG TIN */}
+                      {activityNotifications.map((notif) => (
+                        <button
+                          className={`notification-item ${!notif.isRead ? "unread" : ""}`}
+                          key={`act-${notif.id}`}
+                          onClick={() => {
+                            void smartLotusApi.markClassroomNotificationRead(notif.id);
+                            setActivityNotifications((prev) =>
+                              prev.map((n) => (n.id === notif.id ? { ...n, isRead: true } : n))
+                            );
+                            setNotificationsOpen(false);
+                            if (notif.type === "join_request") {
+                              const matchingReq = teacherRequests.find(
+                                (r) => r.status === "pending" && (String(notif.linkId) === r.id || Number(r.classroom.id) === notif.classroomId)
+                              );
+                              if (matchingReq) {
+                                setSelectedRequestModal(matchingReq);
+                              } else {
+                                setTeacherView("extra_classes");
+                              }
+                            } else {
+                              setTeacherView("extra_classes");
+                              setTargetFeedClassId(notif.classroomId);
+                              setTargetFeedPostId(notif.linkId || null);
+                              setToast("Đang mở bài viết trên bảng tin lớp...");
+                            }
+                          }}
+                        >
+                          <i className="notification-item-dot" style={{ background: "#8b5cf6" }} />
+                          <span className="notification-item-copy">
+                            <strong style={{ color: "#6d28d9" }}>💬 {notif.title}</strong>
+                            <small style={{ color: "#374151" }}>{notif.content}</small>
+                            <time dateTime={notif.createdAt}>
+                              {new Intl.DateTimeFormat("vi-VN", {
+                                day: "numeric",
+                                month: "short",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              }).format(new Date(notif.createdAt))}
+                            </time>
+                          </span>
+                        </button>
+                      ))}
+
+                      {/* 2. THÔNG BÁO HỌC SINH XIN VÀO LỚP */}
+                      {teacherRequests.filter((r) => r.status === "pending").map((req) => (
+                        <button
+                          className="notification-item unread"
+                          key={`req-${req.id}`}
+                          onClick={() => {
+                            setSelectedRequestModal(req);
+                            setNotificationsOpen(false);
+                          }}
+                        >
+                          <i className="notification-item-dot" />
+                          <span className="notification-item-copy">
+                            <strong>👤 {req.student.displayName} xin vào lớp</strong>
+                            <small>Lớp {req.classroom.name} · Mã HS: {req.student.studentCode}</small>
+                            <time dateTime={req.createdAt}>
+                              {new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(req.createdAt))}
                             </time>
                           </span>
                         </button>
@@ -1774,6 +1899,13 @@ export default function SmartLotusApp() {
                 onRefresh={fetchTeacherRequests}
                 onOpenDetail={setSelectedRequestModal}
                 onToast={setToast}
+                targetClassId={targetFeedClassId}
+                targetPostId={targetFeedPostId}
+              />
+            ) : teacherView === "ai_questions" ? (
+              <AiQuestionGenerator
+                onToast={setToast}
+                onGoToAssignments={() => setTeacherView("assignments")}
               />
             ) : (
               <AssignmentBuilder onBack={() => setTeacherView("overview")} onToast={setToast} />

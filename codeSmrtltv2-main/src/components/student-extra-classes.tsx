@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "./icons";
 import { smartLotusApi, type ExtraClassTeacher, type ExtraClassroom } from "@/lib/api";
+import ClassroomFeedView from "./classroom-feed-view";
 
 type FilterTab = "all" | "joined" | "toan" | "tieng-viet" | "tieng-anh" | "stem";
 
@@ -82,6 +83,13 @@ export default function StudentExtraClasses({ onToast }: { onToast: (msg: string
   const [codeError, setCodeError] = useState("");
   const [joiningByCode, setJoiningByCode] = useState(false);
   const [isHowItWorksOpen, setIsHowItWorksOpen] = useState(false);
+  const [selectedClassHub, setSelectedClassHub] = useState<{
+    id: string;
+    name: string;
+    label: string;
+    subject: string;
+    teacherName: string;
+  } | null>(null);
 
   async function refreshExtraClasses() {
     const data = await smartLotusApi.getExtraClasses();
@@ -253,6 +261,32 @@ export default function StudentExtraClasses({ onToast }: { onToast: (msg: string
     { id: "tieng-anh", label: "Tiếng Anh", icon: "book" },
     { id: "stem", label: "STEM & Khoa học", icon: "sparkles" },
   ];
+
+  function openClassHub(teacher: ExtraClassTeacher, cls: ExtraClassroom) {
+    setDetailTarget(null);
+    setSelectedClassHub({
+      id: cls.id,
+      name: cls.name,
+      label: cls.label,
+      subject: cls.subject,
+      teacherName: teacher.displayName,
+    });
+  }
+
+  if (selectedClassHub) {
+    return (
+      <ClassroomFeedView
+        classroomId={selectedClassHub.id}
+        classroomName={selectedClassHub.name}
+        classroomLabel={selectedClassHub.label}
+        subject={selectedClassHub.subject}
+        teacherName={selectedClassHub.teacherName}
+        currentRole="student"
+        onBack={() => setSelectedClassHub(null)}
+        onToast={onToast}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -720,6 +754,13 @@ export default function StudentExtraClasses({ onToast }: { onToast: (msg: string
                                       "Lớp bồi dưỡng kiến thức và rèn luyện kỹ năng cùng giáo viên Smart Lotus."}
                                   </p>
 
+                                  {cls.schedule && (
+                                    <div className="inline-flex items-center gap-1.5 rounded-xl border border-violet-100 bg-violet-50 px-2.5 py-1 text-[11px] font-bold text-violet-700">
+                                      <Icon name="clock" size={13} />
+                                      <span>{cls.schedule}</span>
+                                    </div>
+                                  )}
+
                                   <div className="rounded-2xl bg-slate-50 border border-slate-100 p-3 space-y-2">
                                     <div className="flex items-center justify-between text-xs text-slate-600">
                                       <span className="flex items-center gap-1.5 font-semibold">
@@ -753,11 +794,11 @@ export default function StudentExtraClasses({ onToast }: { onToast: (msg: string
                                 {isJoined ? (
                                   <button
                                     type="button"
-                                    onClick={() => setDetailTarget({ teacher, cls })}
-                                    className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-emerald-100/90 hover:bg-emerald-200/80 text-emerald-800 py-3 px-4 text-xs font-bold transition-all cursor-pointer"
+                                    onClick={() => openClassHub(teacher, cls)}
+                                    className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white py-3 px-4 text-xs font-bold shadow-md shadow-emerald-100 transition-all cursor-pointer"
                                   >
-                                    <Icon name="check" size={15} className="text-emerald-600" />
-                                    <span>Đã tham gia lớp</span>
+                                    <Icon name="sparkles" size={15} />
+                                    <span>Vào Bảng tin & Tài liệu lớp</span>
                                   </button>
                                 ) : isPending ? (
                                   <div className="flex items-center justify-center gap-2 rounded-2xl bg-amber-50 py-3 px-4 text-xs font-bold text-amber-800 border border-amber-200">
@@ -1018,10 +1059,14 @@ export default function StudentExtraClasses({ onToast }: { onToast: (msg: string
                   Đóng
                 </button>
                 {detailTarget.cls.membershipStatus === "joined" ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-100 px-4 py-2 text-xs font-bold text-emerald-700">
-                    <Icon name="check" size={14} />
-                    Đã tham gia lớp
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openClassHub(detailTarget.teacher, detailTarget.cls)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 px-4 py-2 text-xs font-bold text-white hover:from-emerald-600 hover:to-teal-700 cursor-pointer"
+                  >
+                    <Icon name="sparkles" size={14} />
+                    Vào Bảng tin lớp
+                  </button>
                 ) : detailTarget.cls.requestStatus === "pending" ? (
                   <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-100 px-4 py-2 text-xs font-bold text-amber-800">
                     <Icon name="hourglass" size={14} />

@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import type { Assignment } from "@/lib/assignment-data";
 import type { Classroom, Student, ClassLearningProfile } from "@/lib/student-data";
+import type { CourseLessonRecord, CourseMiniTestQuestion, GeneratedLessonContent, PracticeQuestion } from "@/lib/course-lesson-types";
 
 export type Role = "student" | "teacher" | "admin";
 
@@ -71,10 +72,27 @@ export type AttemptPayload = {
 
 export type { ClassLearningProfile };
 
+export type StudentLearningStatItem = {
+  studentId: string;
+  studentCode?: string;
+  fullName: string;
+  email: string;
+  lessonsDone: number;
+  totalClassLessons: number;
+  assignmentsDone: number;
+  totalClassAssignments: number;
+  miniTestAvg: number | null;
+  tenScaleScore: number | null;
+  quizScore: number;
+  rating: string;
+  evaluation: string;
+};
+
 export type ClassroomDetails = {
   classProfile?: ClassLearningProfile;
   classroom: Classroom;
   students: Student[];
+  learningStats?: StudentLearningStatItem[];
 };
 
 export type ClassroomInvitation = {
@@ -95,6 +113,7 @@ export type ExtraClassroom = {
   description: string;
   color: string;
   studentCount: number;
+  schedule?: string;
   membershipStatus: "joined" | "not_joined";
   requestStatus: "pending" | "accepted" | "declined" | "none";
   invitationId?: string;
@@ -142,6 +161,74 @@ export type StudentClassroomRequest = {
   };
 };
 
+export type ClassroomFeedComment = {
+  id: number;
+  postId: number;
+  authorId: number;
+  authorName: string;
+  authorAvatar: string;
+  authorAvatarUrl?: string | null;
+  authorRole: string;
+  content: string;
+  createdAt: string;
+};
+
+export type ClassroomFeedPost = {
+  id: number;
+  classroomId: number;
+  authorId: number;
+  authorName: string;
+  authorAvatar: string;
+  authorAvatarUrl?: string | null;
+  authorRole: string;
+  title?: string | null;
+  content: string;
+  category: "announcement" | "qa" | "challenge" | "material" | string;
+  attachmentUrl?: string | null;
+  attachmentName?: string | null;
+  isPinned: boolean;
+  likesCount: number;
+  createdAt: string;
+  comments: ClassroomFeedComment[];
+};
+
+export type ClassroomMaterialItem = {
+  id: number;
+  classroomId: number;
+  classroomName?: string;
+  classroomLabel?: string;
+  classroomSubject?: string;
+  teacherId: number;
+  teacherName: string;
+  teacherAvatar: string;
+  title: string;
+  description?: string | null;
+  category: "document" | "exam_prep" | "tips" | "video" | string;
+  fileUrl?: string | null;
+  fileName?: string | null;
+  fileSize?: string | null;
+  isExclusive: boolean;
+  downloadCount: number;
+  createdAt: string;
+};
+
+export type ClassroomActivityNotification = {
+  id: string;
+  recipientId: number;
+  senderId: number;
+  senderName: string;
+  senderAvatar: string;
+  senderRole: string;
+  classroomId: number;
+  classroomName: string;
+  type: "feed_comment" | "join_request" | "new_post" | "new_material" | string;
+  title: string;
+  content: string;
+  linkId?: number | null;
+  isRead: boolean;
+  createdAt: string;
+};
+
 export type AssignmentProject = {
   id: string;
   name: string;
@@ -183,13 +270,14 @@ export const smartLotusApi = {
       body: JSON.stringify(payload),
     });
   },
-  getClassrooms() {
-    return request<{ classrooms: Classroom[] }>("/api/classrooms");
+  getClassrooms(type: "regular" | "extra" | "all" = "all") {
+    const query = type && type !== "all" ? `?type=${type}` : "";
+    return request<{ classrooms: Classroom[] }>(`/api/classrooms${query}`);
   },
   getClassroom(classroomId: string) {
     return request<ClassroomDetails>(`/api/classrooms/${encodeURIComponent(classroomId)}`);
   },
-  createClassroom(classroom: Omit<Classroom, "id" | "joinCode" | "teacherName" | "studentCount">) {
+  createClassroom(classroom: Omit<Classroom, "id" | "joinCode" | "teacherName" | "studentCount"> & { isExtra?: boolean; schedule?: string }) {
     return request<{ classroom: Classroom }>("/api/classrooms", {
       method: "POST",
       body: JSON.stringify(classroom),
@@ -279,6 +367,58 @@ export const smartLotusApi = {
     return request<{ ok: true; status: string; message: string }>(`/api/classroom-requests/${encodeURIComponent(String(requestId))}`, {
       method: "PATCH",
       body: JSON.stringify({ decision }),
+    });
+  },
+  getClassroomFeed(classroomId: string | number) {
+    return request<{ classroom: { id: string; name: string; label: string; subject: string; teacherId: number }; posts: ClassroomFeedPost[] }>(
+      `/api/classrooms/${encodeURIComponent(String(classroomId))}/feed`
+    );
+  },
+  createClassroomPost(classroomId: string | number, payload: { title?: string; content: string; category?: string; attachmentUrl?: string; attachmentName?: string; isPinned?: boolean }) {
+    return request<{ ok: true; message: string; post: ClassroomFeedPost }>(
+      `/api/classrooms/${encodeURIComponent(String(classroomId))}/feed`,
+      { method: "POST", body: JSON.stringify(payload) }
+    );
+  },
+  createClassroomComment(classroomId: string | number, postId: number | string, content: string) {
+    return request<{ ok: true; message: string; comment: ClassroomFeedComment }>(
+      `/api/classrooms/${encodeURIComponent(String(classroomId))}/feed/${encodeURIComponent(String(postId))}/comments`,
+      { method: "POST", body: JSON.stringify({ content }) }
+    );
+  },
+  likeClassroomPost(classroomId: string | number, postId: number | string) {
+    return request<{ ok: true; likesCount: number }>(
+      `/api/classrooms/${encodeURIComponent(String(classroomId))}/feed/${encodeURIComponent(String(postId))}/like`,
+      { method: "POST" }
+    );
+  },
+  getPublicMaterials() {
+    return request<{ materials: ClassroomMaterialItem[] }>("/api/materials/public");
+  },
+  getClassroomMaterials(classroomId: string | number) {
+    return request<{ classroom: { id: string; name: string; label: string; subject: string }; materials: ClassroomMaterialItem[] }>(
+      `/api/classrooms/${encodeURIComponent(String(classroomId))}/materials`
+    );
+  },
+  createClassroomMaterial(classroomId: string | number, payload: { title: string; description?: string; category?: string; fileUrl?: string; fileName?: string; fileSize?: string; isExclusive?: boolean }) {
+    return request<{ ok: true; message: string; material: ClassroomMaterialItem }>(
+      `/api/classrooms/${encodeURIComponent(String(classroomId))}/materials`,
+      { method: "POST", body: JSON.stringify(payload) }
+    );
+  },
+  deleteClassroomMaterial(classroomId: string | number, materialId: number | string) {
+    return request<{ ok: true; message: string }>(
+      `/api/classrooms/${encodeURIComponent(String(classroomId))}/materials?materialId=${encodeURIComponent(String(materialId))}`,
+      { method: "DELETE" }
+    );
+  },
+  getClassroomNotifications() {
+    return request<{ notifications: ClassroomActivityNotification[]; unreadCount: number }>("/api/classroom-notifications");
+  },
+  markClassroomNotificationRead(notificationId?: string | number, markAll?: boolean) {
+    return request<{ ok: true; message?: string }>("/api/classroom-notifications", {
+      method: "PATCH",
+      body: JSON.stringify({ notificationId, markAll }),
     });
   },
   getAssignments() {
@@ -467,6 +607,114 @@ export const smartLotusApi = {
     return request<{ ok: true; class: { id?: number; name: string; grade: string; code: string; schoolCode: string } }>("/api/classes", {
       method: "POST",
       body: JSON.stringify(data),
+    });
+  },
+  getCourseLessons(classroomId?: string | number) {
+    const query = classroomId ? `?classroomId=${encodeURIComponent(String(classroomId))}` : "";
+    return request<{ lessons: CourseLessonRecord[] }>(`/api/course-lessons${query}`);
+  },
+  createCourseLesson(payload: {
+    lessonNumber: number;
+    title: string;
+    classroomId?: number | null;
+    curriculumLevel: number;
+    privateDocName?: string | null;
+    privateDocUrl?: string | null;
+    privateDocText?: string | null;
+    publicDocName?: string | null;
+    publicDocUrl?: string | null;
+    publicDocNotes?: string | null;
+    lessonContent?: GeneratedLessonContent | null;
+    miniTest?: CourseMiniTestQuestion[];
+    isPublished?: boolean;
+  }) {
+    return request<{ ok: true; message: string; lesson: CourseLessonRecord }>("/api/course-lessons", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+  updateCourseLesson(
+    lessonId: number,
+    payload: Partial<{
+      lessonNumber: number;
+      title: string;
+      classroomId: number | null;
+      curriculumLevel: number;
+      privateDocName: string | null;
+      privateDocUrl: string | null;
+      privateDocText: string | null;
+      publicDocName: string | null;
+      publicDocUrl: string | null;
+      publicDocNotes: string | null;
+      lessonContent: GeneratedLessonContent | null;
+      miniTest: CourseMiniTestQuestion[];
+      isPublished: boolean;
+    }>,
+  ) {
+    return request<{ ok: true; message: string; lesson: CourseLessonRecord }>(
+      `/api/course-lessons/${encodeURIComponent(String(lessonId))}`,
+      { method: "PATCH", body: JSON.stringify(payload) },
+    );
+  },
+  deleteCourseLesson(lessonId: number) {
+    return request<{ ok: true; message: string }>(
+      `/api/course-lessons/${encodeURIComponent(String(lessonId))}`,
+      { method: "DELETE" },
+    );
+  },
+  generateCourseLesson(payload: {
+    lessonNumber: number;
+    title: string;
+    curriculumLevel: number;
+    privateDocName?: string | null;
+    privateDocText?: string | null;
+    publicDocNotes?: string | null;
+  }) {
+    return request<{
+      ok: true;
+      source: "ai" | "smart-fallback";
+      lessonContent: GeneratedLessonContent;
+      miniTest: CourseMiniTestQuestion[];
+    }>("/api/course-lessons/generate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+  submitCourseLessonTest(
+    lessonId: number,
+    answers: Array<{ questionId: number; answer: string }>,
+  ) {
+    return request<{
+      ok: true;
+      score: number;
+      correctCount: number;
+      totalQuestions: number;
+      completedAt: string;
+      results: Array<{
+        questionId: number;
+        chosenAnswer: string;
+        correctAnswer: string;
+        isCorrect: boolean;
+        explanation: string;
+      }>;
+    }>(`/api/course-lessons/${encodeURIComponent(String(lessonId))}/complete`, {
+      method: "POST",
+      body: JSON.stringify({ answers }),
+    });
+  },
+  generateStudentPractice(payload: {
+    classroomId: number;
+    lessonIds: number[];
+    questionCount: number;
+  }) {
+    return request<{
+      ok: true;
+      source: "ai" | "lesson-bank";
+      questions: PracticeQuestion[];
+      lessonsIncluded: Array<{ id: number; lessonNumber: number; title: string }>;
+    }>("/api/course-lessons/practice", {
+      method: "POST",
+      body: JSON.stringify(payload),
     });
   },
 };
