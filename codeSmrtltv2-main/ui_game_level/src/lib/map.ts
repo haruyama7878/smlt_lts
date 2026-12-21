@@ -91,67 +91,67 @@ export function bankX(y: number, side: number, dist: number): number {
 const OFFSETS = [52, -52, 48, -48, 0];
 
 /* ------------------------------------------------------------------ */
-/*  Lộ trình 6 chương theo chương trình Toán lớp 1 – 100 bài            */
+/*  Lộ trình 6 vùng theo SGK Toán lớp 2 (Kết nối tri thức) – 100 bài   */
 /* ------------------------------------------------------------------ */
 
 const ROADMAP = [
   {
-    title: "Làm quen với Toán học",
-    topic: "So sánh và làm quen với số",
+    title: "Ôn tập & Cộng trừ phạm vi 20",
+    topic: "Chủ đề 1–2 · Số đến 100 & qua 10",
     img: "/images/chap1.jpg",
     accent: "#4fbf6a",
     ground: "#7ed14f",
-    size: 17,
+    size: 19,
   },
   {
-    title: "Các số từ 0 đến 10",
-    topic: "Đọc, viết, đếm và so sánh số ≤ 10",
+    title: "Khối lượng, Dung tích & Cộng trừ có nhớ",
+    topic: "Chủ đề 3–4 · Kg, lít & phạm vi 100",
     img: "/images/chap2.jpg",
     accent: "#e38b3f",
     ground: "#8fbe59",
-    size: 17,
+    size: 15,
   },
   {
-    title: "Cộng và trừ trong phạm vi 10",
-    topic: "Thực hiện cộng, trừ ≤ 10",
+    title: "Hình phẳng, Thời gian & Ôn HK1",
+    topic: "Chủ đề 5–7 · Đoạn thẳng, đồng hồ, lịch",
     img: "/images/chap3.jpg",
     accent: "#4e9fcb",
     ground: "#67b06a",
-    size: 17,
+    size: 16,
   },
   {
-    title: "Các số đến 100",
-    topic: "Hiểu cấu tạo và thứ tự số ≤ 100",
+    title: "Phép nhân, chia & Hình khối",
+    topic: "Chủ đề 8–9 · Bảng 2, 5 & khối trụ, cầu",
     img: "/images/chap4.png",
     accent: "#d56b3d",
     ground: "#29a480",
-    size: 17,
+    size: 15,
   },
   {
-    title: "Cộng và trừ trong phạm vi 100",
-    topic: "Tính toán và vận dụng",
+    title: "Số & Phép tính phạm vi 1 000",
+    topic: "Chủ đề 10–12 · Số 3 chữ số, độ dài, tiền",
     img: "/images/chap5.png",
     accent: "#a96cb3",
     ground: "#59812d",
-    size: 16,
+    size: 22,
   },
   {
-    title: "Toán học trong cuộc sống",
-    topic: "Vận dụng vào tình huống thực tế",
+    title: "Thống kê, Xác suất & Ôn cuối năm",
+    topic: "Chủ đề 13–14 · Biểu đồ tranh & tổng hợp",
     img: "/images/chap6.png",
     accent: "#bd6538",
     ground: "#2c8fb3",
-    size: 16,
+    size: 13,
   },
 ];
 
 const CHAPTER_GOALS = [
   { goal: "Thu thập đóa sen", icon: "🪷" },
-  { goal: "Thu thập đom đóm", icon: "✨" },
-  { goal: "Thả đèn trời", icon: "🏮" },
-  { goal: "Thu thập viên ngọc", icon: "🧮" },
-  { goal: "Thả diều ước mơ", icon: "📏" },
-  { goal: "Thắp đèn ông sao", icon: "⏰" },
+  { goal: "Cân đo chính xác", icon: "⚖️" },
+  { goal: "Xem giờ đúng", icon: "⏰" },
+  { goal: "Nhân chia siêu tốc", icon: "✨" },
+  { goal: "Chinh phục 1 000", icon: "🧮" },
+  { goal: "Về đích lớp 2", icon: "🏆" },
 ];
 
 export const LEVEL_COUNT = 100;

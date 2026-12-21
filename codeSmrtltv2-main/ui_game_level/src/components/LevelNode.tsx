@@ -137,6 +137,7 @@ function LevelNodeInner({
         className="relative grid place-items-center transition-transform duration-150 active:scale-95"
         style={{ width: size, height: size }}
         aria-label={`Bài ${level.n}: ${level.goal}`}
+        title={`Bài ${level.n}: ${level.goal}`}
       >
         {/* current level pulsing rings */}
         {state === "current" && (
@@ -232,6 +233,9 @@ function LevelNodeInner({
               BẮT ĐẦU!
               <span className="absolute -bottom-[9px] left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-b-[3px] border-r-[3px] border-amber-900/80 bg-amber-50" />
             </div>
+            <span className="pointer-events-none absolute left-1/2 top-full z-50 mt-1 w-max max-w-[190px] -translate-x-1/2 rounded-xl border-2 border-emerald-900/20 bg-white/95 px-2.5 py-1 text-[11px] font-extrabold leading-tight text-emerald-950 shadow-md">
+              {level.goal}
+            </span>
           </>
         )}
       </button>

@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import dotenv from "dotenv";
 import pg from "pg";
 import { curriculum } from "../src/lib/learning-data.ts";
@@ -5,13 +7,32 @@ import { curriculum } from "../src/lib/learning-data.ts";
 dotenv.config({ path: ".env.local" });
 dotenv.config({ path: ".env" });
 
-const databaseUrl = process.env.SUPABASE_DATABASE_URL ?? process.env.DATABASE_URL;
+function resolveDatabaseUrl(rawUrl) {
+  if (!rawUrl) return undefined;
+  const match = rawUrl.match(/sslrootcert=([^&]+)/);
+  if (match) {
+    const certPath = decodeURIComponent(match[1]);
+    if (!fs.existsSync(certPath)) {
+      const candidate = path.resolve(process.cwd(), "supabase-root.crt");
+      if (fs.existsSync(candidate)) {
+        return rawUrl.replace(/sslrootcert=[^&]+/, `sslrootcert=${encodeURIComponent(candidate)}`);
+      }
+    }
+  }
+  return rawUrl;
+}
+
+const databaseUrl = resolveDatabaseUrl(process.env.SUPABASE_DATABASE_URL ?? process.env.DATABASE_URL);
 
 if (!databaseUrl) {
   throw new Error("SUPABASE_DATABASE_URL or DATABASE_URL is required to seed curriculum lessons");
 }
 
-const pool = new pg.Pool({ connectionString: databaseUrl });
+const isRemoteDb = databaseUrl.includes("supabase.com") || databaseUrl.includes("pooler");
+const pool = new pg.Pool({
+  connectionString: databaseUrl,
+  ...(isRemoteDb ? { ssl: { rejectUnauthorized: false } } : {}),
+});
 
 function slugify(value) {
   return value
@@ -30,7 +51,9 @@ try {
   try {
     await client.query("begin");
     for (const level of curriculum) {
-      for (const title of level.lessons) {
+      for (let idx = 0; idx < level.lessons.length; idx += 1) {
+        const title = level.lessons[idx];
+        const slug = level.lessonSlugs?.[idx] ?? `level-${level.id}-${slugify(title)}`;
         await client.query(
           `insert into lessons (slug, curriculum_level, title, topic, competency, question_count, published)
            values ($1, $2, $3, $3, $4, 10, true)
@@ -40,7 +63,7 @@ try {
              topic = excluded.topic,
              competency = excluded.competency,
              question_count = excluded.question_count`,
-          [`level-${level.id}-${slugify(title)}`, level.id, title, level.competency],
+          [slug, level.id, title, level.competency],
         );
         upserted += 1;
       }

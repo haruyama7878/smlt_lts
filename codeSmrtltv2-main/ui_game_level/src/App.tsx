@@ -22,7 +22,8 @@ export default function App({
   embedded = false,
   initialCleared = 0,
   lotusPoints = 0,
-}: { onStartQuiz?: (lessonNumber: number, mode: "normal" | "retry" | "hard") => void; embedded?: boolean; initialCleared?: number; lotusPoints?: number } = {}) {
+  lessonTitles,
+}: { onStartQuiz?: (lessonNumber: number, mode: "normal" | "retry" | "hard") => void; embedded?: boolean; initialCleared?: number; lotusPoints?: number; lessonTitles?: string[] } = {}) {
   const [cleared, setCleared] = useState(initialCleared);
   const [streak, setStreak] = useState(0);
   const [gems, setGems] = useState(150);
@@ -40,11 +41,20 @@ export default function App({
   const toastTimer = useRef<number | null>(null);
 
   const current = Math.min(cleared + 1, levels.length);
+  const contentLevels = useMemo(
+    () => levels.map((level) => ({ ...level, goal: lessonTitles?.[level.n - 1] ?? level.goal })),
+    [lessonTitles],
+  );
   const stars = useMemo(() => {
     let s = 0;
     for (let i = 1; i <= cleared; i++) s += starsFor(i);
     return s;
   }, [cleared]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync persisted journey progress
+    setCleared(initialCleared);
+  }, [initialCleared]);
 
   /* ---------------- responsive frame scaling ---------------- */
   const [fullBleed, setFullBleed] = useState(true);
@@ -143,7 +153,7 @@ export default function App({
         if (next <= levels.length) {
           showToast(`Mở khóa bài ${next}! 🎉`);
           window.setTimeout(() => scrollToLevel(next, true), 260);
-          setJump({ from: lv, to: levels[next - 1] });
+          setJump({ from: lv, to: contentLevels[next - 1] });
         } else {
           showToast("Bạn đã chinh phục toàn bộ bản đồ! 🏆");
         }
@@ -157,7 +167,7 @@ export default function App({
         showToast(`Làm lại bài ${lv.n} thành công! 🎉`);
       }
     },
-    [active, cleared, streak, scrollToLevel, showToast]
+    [active, cleared, streak, scrollToLevel, showToast, contentLevels]
   );
 
   /* safety net: clear a stuck hop */
@@ -321,7 +331,7 @@ export default function App({
             )}
 
             {/* level nodes */}
-            {levels.map((lv) => (
+            {contentLevels.map((lv) => (
               <LevelNode
                 key={lv.n}
                 level={lv}

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Icon, type IconName, LotusLogo, LotusMascot } from "./icons";
-import { curriculum, difficultyMeta, finalizeQuizSequence, getDefaultLessons, questions, type QuizQuestion, type SurveyQuestion } from "@/lib/learning-data";
+import { advanceCurriculumProgress, curriculum, curriculumLessonTitles, difficultyMeta, finalizeQuizSequence, getDefaultLessons, lessonForMapPad, lessonSlugFor, questions, type QuizQuestion, type SurveyQuestion } from "@/lib/learning-data";
 import { adminMetrics } from "@/lib/role-data";
 import { calculateQuestionScore, calculateQuizScore, formatDuration } from "@/lib/scoring";
 import { smartLotusApi, type AttemptPayload, type ClassroomActivityNotification, type ClassroomInvitation, type DashboardData, type LessonRecord, type Role, type StudentClassroomRequest } from "@/lib/api";
@@ -43,31 +43,6 @@ type Screen = "app" | "quiz" | "result" | "survey" | "guide";
 type AuthMode = "login" | "register";
 type QuizMode = "journey" | "review" | "demo" | "assignment" | "compete";
 type AttemptMode = "normal" | "retry" | "hard";
-
-const MAP_CHAPTER_SIZE = [17, 17, 17, 17, 16, 16];
-
-/** Quy đổi lá sen trên bản đồ 100 bài về bài học trong lộ trình 6 chương. */
-function lessonForMapPad(lessonNumber: number) {
-  const n = Math.max(1, Math.min(100, Math.round(lessonNumber)));
-  let chapter = 0;
-  let start = 1;
-  for (let i = 0; i < MAP_CHAPTER_SIZE.length; i += 1) {
-    if (n < start + MAP_CHAPTER_SIZE[i]) {
-      chapter = i;
-      break;
-    }
-
-    start += MAP_CHAPTER_SIZE[i];
-  }
-  const level = chapter + 1;
-  const levelMeta = curriculum[chapter] ?? curriculum[0];
-  const local = n - start;
-  const lessonIndex = Math.min(
-    levelMeta.lessons.length - 1,
-    Math.floor((local / MAP_CHAPTER_SIZE[chapter]) * levelMeta.lessons.length)
-  );
-  return { level, levelMeta, lessonIndex, lessonTitle: levelMeta.lessons[lessonIndex] };
-}
 
 type QuizResult = {
   score: number;
@@ -973,7 +948,7 @@ export default function SmartLotusApp() {
       return;
     }
     const lesson = currentLesson();
-    const lessonSlug = `level-${lesson.level}-${slugifyLesson(lesson.lessonTitle)}`;
+    const lessonSlug = lessonSlugFor(lesson.levelMeta, lesson.lessonIndex);
     const attemptSummary: AttemptSummary = {
       lessonSlug,
       correctAnswers: quizResult.correct,
@@ -993,6 +968,24 @@ export default function SmartLotusApp() {
     );
     const isJourney = quizMode === "journey";
     const failedJourney = isJourney && percent < 0.5;
+    const progressPlacement = {
+      ...(placement ?? { level: 1, lessonIndex: 0, perLevelCorrect: Array(6).fill(0) }),
+      level: evaluation?.startLevel ?? placement?.level ?? 1,
+      lessonIndex: evaluation?.lessonIndex ?? placement?.lessonIndex ?? 0,
+    };
+    const nextPlacement = isJourney && !failedJourney
+      ? advanceCurriculumProgress(progressPlacement, lesson.level, lesson.lessonIndex)
+      : null;
+    const nextPadIndex = nextPlacement
+      ? curriculum
+        .filter((level) => level.id < nextPlacement.level)
+        .reduce((sum, level) => sum + level.lessons.length, 0)
+        + nextPlacement.lessonIndex
+      : null;
+    const nextMapPad = nextPadIndex !== null && nextPadIndex < curriculumLessonTitles.length
+      ? nextPadIndex + 1
+      : null;
+    const journeyFinished = nextPadIndex !== null && nextPadIndex >= curriculumLessonTitles.length;
 
     updateTodayGoal(quizResult);
 
@@ -1018,6 +1011,20 @@ export default function SmartLotusApp() {
         answers: quizResult.answers,
       });
       accumulateLotusPoints(response.totalPoints);
+      let progressSaveFailed = false;
+      if (nextPlacement) {
+        try {
+          await smartLotusApi.savePlacement(nextPlacement);
+          setPlacement(nextPlacement);
+          setEvaluation((current) => current
+            ? { ...current, startLevel: nextPlacement.level, lessonIndex: nextPlacement.lessonIndex }
+            : evaluatePathLocal(nextPlacement, nextHistory));
+        } catch (progressError) {
+          console.error("Save journey progress error", progressError);
+          progressSaveFailed = true;
+        }
+      }
+      if (!nextPlacement || progressSaveFailed) setSkipEligible(false);
       const streakMessage = updateStudyStreak();
       setDashboard((current) => ({
         ...current,
@@ -1026,20 +1033,26 @@ export default function SmartLotusApp() {
       await loadDashboard("student");
       if (failedJourney) {
         setToast("Không đủ điều kiện vượt bài! Chỉ số thông minh bị trừ 5 điểm. Hãy vào Ôn tập để lấy lại.");
+      } else if (progressSaveFailed) {
+        setToast("Đã lưu kết quả nhưng chưa đồng bộ được tiến độ mở khóa. Hãy thử tải lại trang.");
+      } else if (journeyFinished) {
+        setToast("Bạn đã chinh phục toàn bộ hành trình ếch xanh! 🏆");
+      } else if (nextMapPad) {
+        setToast(`Đã mở khóa bài ${nextMapPad}! 🎉`);
       } else if (streakMessage) {
         setToast(`${streakMessage}. Điểm sen +${quizResult.score}`);
       } else {
         setToast(`Kết quả đã được lưu! Điểm sen +${quizResult.score}`);
       }
-    } catch {
+    } catch (submitError: unknown) {
       accumulateLotusPoints(quizResult.score);
-      const streakMessage = updateStudyStreak();
+      updateStudyStreak();
+      setSkipEligible(false);
       if (failedJourney) {
         setToast("Không đủ điều kiện vượt bài! Chỉ số thông minh bị trừ 5 điểm. Hãy vào Ôn tập để lấy lại.");
-      } else if (streakMessage) {
-        setToast(`${streakMessage}. Điểm sen +${quizResult.score}`);
       } else {
-        setToast(`Kết quả đã được lưu! Điểm sen +${quizResult.score}`);
+        console.error("Save completed lesson attempt error", submitError);
+        setToast("Không thể lưu kết quả bài học nên chưa mở khóa bài tiếp theo. Hãy thử lại.");
       }
     }
   }
@@ -1104,16 +1117,27 @@ export default function SmartLotusApp() {
   }
 
   async function skipLesson() {
-    const nextEvaluation = evaluation ? { ...evaluation, lessonIndex: evaluation.lessonIndex + 2 } : null;
-    if (nextEvaluation) {
-      setEvaluation(nextEvaluation);
-    }
-    let placementSaved = true;
-    if (placement) {
-      const nextPlacement = { ...placement, lessonIndex: placement.lessonIndex + 2 };
-      setPlacement(nextPlacement);
+    const currentLevel = evaluation?.startLevel ?? placement?.level ?? 1;
+    const currentLessonIndex = evaluation?.lessonIndex ?? placement?.lessonIndex ?? 0;
+    const progressPlacement = {
+      ...(placement ?? { level: currentLevel, lessonIndex: currentLessonIndex, perLevelCorrect: Array(6).fill(0) }),
+      level: currentLevel,
+      lessonIndex: currentLessonIndex,
+    };
+    const nextPlacement = advanceCurriculumProgress(
+      progressPlacement,
+      currentLevel,
+      currentLessonIndex,
+      1,
+    );
+    let placementSaved = Boolean(nextPlacement);
+    if (nextPlacement) {
       try {
         await smartLotusApi.savePlacement(nextPlacement);
+        setPlacement(nextPlacement);
+        setEvaluation((current) => current
+          ? { ...current, startLevel: nextPlacement.level, lessonIndex: nextPlacement.lessonIndex }
+          : current);
       } catch {
         placementSaved = false;
       }
@@ -1237,6 +1261,7 @@ export default function SmartLotusApp() {
       setView("exercises");
       return;
     }
+    quizLessonNumber.current = lessonNumber;
     const selectedLesson = lessonNumber ? lessonForMapPad(lessonNumber) : currentLesson();
     let catalog = lessonCatalog;
     if (!catalog) {
@@ -1249,13 +1274,18 @@ export default function SmartLotusApp() {
         setLessonCatalog(catalog);
       }
     }
-    const lesson = (catalog && catalog.length > 0)
-      ? (catalog.find((entry) =>
-        entry.slug === `level-${selectedLesson.level}-${slugifyLesson(selectedLesson.lessonTitle)}`,
-      ) ?? catalog[0])
-      : {
-        id: 1,
-        slug: `level-${selectedLesson.level}-${slugifyLesson(selectedLesson.lessonTitle)}`,
+    const selectedSlug = lessonSlugFor(selectedLesson.levelMeta, selectedLesson.lessonIndex);
+    const matchingLesson = catalog?.find((entry) =>
+      entry.curriculumLevel === selectedLesson.level
+      && (
+        entry.slug === selectedSlug
+        || entry.slug === `level-${selectedLesson.level}-${slugifyLesson(selectedLesson.lessonTitle)}`
+        || entry.title === selectedLesson.lessonTitle
+      ),
+    );
+    const lesson = matchingLesson ?? {
+        id: 0,
+        slug: selectedSlug,
         curriculumLevel: selectedLesson.level,
         title: selectedLesson.lessonTitle,
         topic: selectedLesson.lessonTitle,
@@ -1267,9 +1297,9 @@ export default function SmartLotusApp() {
     setQuizMode(mode);
     setJourneyFailed(false);
     setSkipEligible(false);
-    setQuizLesson({ level: lesson.curriculumLevel, lessonTitle: lesson.title });
+    setQuizLesson({ level: selectedLesson.level, lessonTitle: selectedLesson.lessonTitle });
     const isJourney = mode === "journey";
-    const topic = isJourney ? lesson.topic : `Ôn tập — ${lesson.topic}`;
+    const topic = isJourney ? selectedLesson.lessonTitle : `Ôn tập — ${lesson.topic}`;
     const intelligenceScore = evaluation?.intelligenceScore ?? 50;
     let difficulties: Array<"A" | "B" | "C" | "D" | "E">;
     if (!isJourney) {
@@ -3057,15 +3087,12 @@ function StudentContent({
 function clearedLessonsBefore(evaluation: PathEvaluation | null) {
   const startLevel = evaluation?.startLevel ?? 1;
   const lessonIndex = evaluation?.lessonIndex ?? 0;
-  // Bản đồ hành trình có 100 bài chia 6 chương theo lộ trình.
-  const mapChapterSize = [17, 17, 17, 17, 16, 16];
   let total = 0;
   for (const item of curriculum) {
-    const size = mapChapterSize[item.id - 1] ?? 17;
     if (item.id < startLevel) {
-      total += size;
+      total += item.total;
     } else if (item.id === startLevel) {
-      total += Math.min(Math.round((lessonIndex / Math.max(1, item.total - 1)) * (size - 1)), size - 1);
+      total += Math.min(lessonIndex, item.total);
     }
   }
   return total;
@@ -3126,7 +3153,7 @@ function StudentDashboard({ dashboard, greetingName, todayLabel, todayGoal, stud
       </section>
 
       <section className="stat-grid" aria-label="Thống kê học tập">
-        <StatCard icon="book" tone="purple" value={`${journeyCleared}/40`} label="Bài học hoàn thành" change={`${attemptHistory.length} bài luyện gần đây`} />
+        <StatCard icon="book" tone="purple" value={`${journeyCleared}/${curriculum.reduce((sum, item) => sum + item.total, 0)}`} label="Bài học hoàn thành" change={`${attemptHistory.length} bài luyện gần đây`} />
         <StatCard icon="target" tone="green" value={`${overallAccuracy}%`} label="Độ chính xác" change={attemptHistory.length ? `Từ ${attemptHistory.length} bài làm` : "Chưa có bài làm mới"} />
         <StatCard icon="flame" tone="orange" value={`${studyStreak} ngày`} label="Chuỗi học liên tục" change="Cập nhật theo hoạt động học" />
         <StatCard icon="gem" tone="pink" value={dashboard.user.lotusPoints.toLocaleString("vi-VN")} label="Điểm hoa sen" change="Tổng điểm tích lũy" />
@@ -3214,9 +3241,11 @@ function RoadmapView({ onStartQuiz, evaluation }: { onStartQuiz: () => void; eva
   const lessonIndex = evaluation?.lessonIndex ?? 0;
   const intelligenceScore = evaluation?.intelligenceScore ?? 0;
   const [expanded, setExpanded] = useState(startLevel);
+  const [semesterFilter, setSemesterFilter] = useState<"all" | 1 | 2>("all");
 
   const levelProgress = (levelId: number) => {
     const level = curriculum[levelId - 1];
+    if (!level) return { completed: 0, isCurrent: false, locked: true, complete: false };
     if (levelId < startLevel) return { completed: level.total, isCurrent: false, locked: false, complete: true };
     if (levelId === startLevel) return { completed: Math.min(lessonIndex, level.total), isCurrent: true, locked: false, complete: false };
     return { completed: 0, isCurrent: false, locked: true, complete: false };
@@ -3227,15 +3256,45 @@ function RoadmapView({ onStartQuiz, evaluation }: { onStartQuiz: () => void; eva
     0
   );
   const totalLessons = curriculum.reduce((sum, level) => sum + level.total, 0);
-  const percent = Math.round((completedLessons / totalLessons) * 100);
+  const percent = Math.round((completedLessons / Math.max(1, totalLessons)) * 100);
+  const visibleLevels = curriculum.filter((level) => semesterFilter === "all" || (level.semester ?? 1) === semesterFilter);
 
   return (
     <div className="view-stack">
       <section className="page-intro roadmap-intro">
         <div>
-          <span className="eyebrow purple"><Icon name="map" size={16} /> LỘ TRÌNH TOÁN LỚP 1</span>
-          <h1>Vườn tri thức của bạn</h1>
-          <p>{evaluation?.summary ?? "Hoàn thành từng chặng để những cánh sen tri thức cùng nở rộ."}</p>
+          <span className="eyebrow purple"><Icon name="map" size={16} /> LỘ TRÌNH TOÁN LỚP 2 · KẾT NỐI TRI THỨC</span>
+          <h1>Vườn tri thức Toán lớp 2</h1>
+          <p>{evaluation?.summary ?? "14 chủ đề · 100 bài học bám sát sách giáo khoa Toán lớp 2 (Tập 1 & Tập 2 – chương trình GDPT 2018)."}</p>
+          <div style={{ marginTop: 14, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            {([
+              { id: "all" as const, label: "Tất cả (14 chủ đề)" },
+              { id: 1 as const, label: "Tập 1 · Học kì 1 (1–7)" },
+              { id: 2 as const, label: "Tập 2 · Học kì 2 (8–14)" },
+            ]).map((tab) => {
+              const active = semesterFilter === tab.id;
+              return (
+                <button
+                  key={String(tab.id)}
+                  type="button"
+                  onClick={() => setSemesterFilter(tab.id)}
+                  style={{
+                    minHeight: 36,
+                    padding: "6px 14px",
+                    borderRadius: 999,
+                    border: active ? "1px solid #6d28d9" : "1px solid #e2e8f0",
+                    background: active ? "#6d28d9" : "#ffffff",
+                    color: active ? "#ffffff" : "#475569",
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
           <div style={{ marginTop: 16, display: "flex", alignItems: "center", gap: 12, maxWidth: 520, flexWrap: "wrap" }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", color: "var(--purple)", fontSize: 9, fontWeight: 800, letterSpacing: .6 }}><Icon name="sparkles" size={15} /> CHỈ SỐ TỔNG THÔNG MINH</span>
             <div className="progress-bar" style={{ flex: "1 1 180px", height: 11, margin: 0 }}><span style={{ width: `${intelligenceScore}%`, background: "linear-gradient(90deg,#8b5cf6,#ec4899)" }} /></div>
@@ -3253,15 +3312,15 @@ function RoadmapView({ onStartQuiz, evaluation }: { onStartQuiz: () => void; eva
         </div>
       </section>
       <section className="roadmap-list">
-        {curriculum.map((level) => {
+        {visibleLevels.map((level) => {
           const progress = levelProgress(level.id);
           const { isCurrent, locked, complete } = progress;
           return (
             <article className={`roadmap-card ${isCurrent ? "current" : ""} ${locked ? "locked" : ""}`} key={level.id}>
               <button className="roadmap-main" onClick={() => !locked && setExpanded(expanded === level.id ? 0 : level.id)}>
                 <span className="level-node" style={{ background: level.color }}>{complete ? <Icon name="check" /> : locked ? <Icon name="lock" /> : level.id}</span>
-                <span className="level-copy"><small>LEVEL {level.id} {isCurrent && <em>ĐANG HỌC</em>}</small><strong>{level.title}</strong><span>{level.competency}</span></span>
-                <span className="level-progress"><strong>{progress.completed}/{level.total}</strong><span className="mini-progress"><i style={{ width: `${(progress.completed / level.total) * 100}%`, background: level.color }} /></span></span>
+                <span className="level-copy"><small>CHỦ ĐỀ {level.id} · TẬP {level.semester ?? (level.id <= 7 ? 1 : 2)} {isCurrent && <em>ĐANG HỌC</em>}</small><strong>{level.shortTitle}</strong><span>{level.competency}</span></span>
+                <span className="level-progress"><strong>{progress.completed}/{level.total}</strong><span className="mini-progress"><i style={{ width: `${(progress.completed / Math.max(1, level.total)) * 100}%`, background: level.color }} /></span></span>
                 <Icon name="chevron" className={expanded === level.id ? "rotate" : ""} />
               </button>
               {expanded === level.id && !locked && (

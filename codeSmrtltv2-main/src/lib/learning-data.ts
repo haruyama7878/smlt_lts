@@ -1,3 +1,5 @@
+import type { PlacementResult } from "./placement";
+
 export type Difficulty = "A" | "B" | "C" | "D" | "E";
 export type QuizPhase = "normal" | "challenge";
 export type AnswerMode = "choice" | "type" | "line" | "complete" | "match" | "select" | "image-choice" | "image-select";
@@ -11,6 +13,8 @@ export type CurriculumLevel = {
   competency: string;
   lessons: string[];
   completed: number;
+  semester?: 1 | 2;
+  lessonSlugs?: string[];
   total: number;
   color: string;
   icon: string;
@@ -76,71 +80,488 @@ export function isAnswerModeCompatible(question: QuizQuestion, mode: AnswerMode)
 export const curriculum: CurriculumLevel[] = [
   {
     id: 1,
-    title: "Làm quen với Toán học",
-    shortTitle: "Làm quen với Toán",
-    competency: "So sánh và làm quen với số",
-    lessons: ["So sánh nhiều hơn – ít hơn", "So sánh bằng nhau", "So sánh số", "Thứ tự số", "Làm quen với số 1–5"],
-    completed: 5,
-    total: 5,
+    semester: 1,
+    title: "Chủ đề 1: Ôn tập và bổ sung",
+    shortTitle: "Ôn tập & bổ sung",
+    competency: "Ôn tập các số đến 100, tia số, thành phần phép cộng trừ và tính không nhớ",
+    lessons: [
+      "Bài 1: Ôn tập các số đến 100",
+      "Bài 2: Tia số. Số liền trước, số liền sau",
+      "Bài 3: Các thành phần của phép cộng, phép trừ",
+      "Bài 4: Hơn, kém nhau bao nhiêu",
+      "Bài 5: Ôn tập phép cộng, phép trừ (không nhớ) trong phạm vi 100",
+      "Bài 6: Luyện tập chung",
+      "Bài 7: Luyện tập thêm: Phép cộng, trừ không nhớ",
+      "Bài 8: Kiểm tra Chủ đề 1",
+    ],
+    lessonSlugs: [
+      "level-1-bai-1-on-tap-cac-so-den-100",
+      "level-1-bai-2-tia-so-so-lien-truoc-so-lien-sau",
+      "level-1-bai-3-cac-thanh-phan-cua-phep-cong-phep-tru",
+      "level-1-bai-4-hon-kem-nhau-bao-nhieu",
+      "level-1-bai-5-on-tap-phep-cong-phep-tru-khong-nho-trong-pham-vi-100",
+      "level-1-bai-6-luyen-tap-chung",
+      "level-1-bai-7-luyen-tap-them-phep-cong-tru-khong-nho",
+      "level-1-bai-8-kiem-tra-chu-de-1",
+    ],
+    completed: 0,
+    total: 8,
     color: "#ec4899",
     icon: "shapes",
   },
   {
     id: 2,
-    title: "Các số từ 0 đến 10",
-    shortTitle: "Các số từ 0–10",
-    competency: "Đọc, viết, đếm và so sánh số ≤ 10",
-    lessons: ["Số 0–5", "Số 6–10", "Đọc, viết số 0–10", "So sánh số", ">, <, =", "Sắp xếp số"],
-    completed: 6,
-    total: 6,
-    color: "#8b5cf6",
-    icon: "numbers",
-  },
-  {
-    id: 3,
-    title: "Cộng và trừ trong phạm vi 10",
-    shortTitle: "Cộng trừ trong 10",
-    competency: "Thực hiện phép cộng, trừ trong phạm vi 10",
-    lessons: ["Ý nghĩa phép cộng", "Phép cộng ≤ 10", "Ý nghĩa phép trừ", "Phép trừ ≤ 10", "Quan hệ cộng – trừ", "Điền số còn thiếu", "Bài toán thực tế"],
-    completed: 3,
-    total: 7,
-    color: "#f59e0b",
-    icon: "math",
-  },
-  {
-    id: 4,
-    title: "Các số đến 100",
-    shortTitle: "Các số đến 100",
-    competency: "Hiểu cấu tạo và thứ tự số ≤ 100",
-    lessons: ["Các số 11–20", "Chục và đơn vị", "Các số đến 50", "Các số đến 100", "So sánh số", "Sắp xếp số", "Số liền trước – liền sau"],
+    semester: 1,
+    title: "Chủ đề 2: Phép cộng, phép trừ trong phạm vi 20",
+    shortTitle: "Cộng, trừ phạm vi 20",
+    competency: "Thực hiện phép cộng, trừ qua 10 và giải toán thêm bớt, nhiều hơn, ít hơn",
+    lessons: [
+      "Bài 9: Phép cộng (qua 10) trong phạm vi 20",
+      "Bài 10: Bảng cộng (qua 10)",
+      "Bài 11: Bài toán về thêm, bớt một số đơn vị",
+      "Bài 12: Luyện tập chung",
+      "Bài 13: Phép trừ (qua 10) trong phạm vi 20",
+      "Bài 14: Bảng trừ (qua 10)",
+      "Bài 15: Bài toán về nhiều hơn, ít hơn một số đơn vị",
+      "Bài 16: Luyện tập chung",
+      "Bài 17: Ôn tập chuyên đề phép cộng (qua 10)",
+      "Bài 18: Ôn tập chuyên đề phép trừ (qua 10)",
+      "Bài 19: Kiểm tra Chủ đề 2",
+    ],
+    lessonSlugs: [
+      "level-2-bai-9-phep-cong-qua-10-trong-pham-vi-20",
+      "level-2-bai-10-bang-cong-qua-10",
+      "level-2-bai-11-bai-toan-ve-them-bot-mot-so-don-vi",
+      "level-2-bai-12-luyen-tap-chung",
+      "level-2-bai-13-phep-tru-qua-10-trong-pham-vi-20",
+      "level-2-bai-14-bang-tru-qua-10",
+      "level-2-bai-15-bai-toan-ve-nhieu-hon-it-hon-mot-so-don-vi",
+      "level-2-bai-16-luyen-tap-chung",
+      "level-2-bai-17-on-tap-chuyen-de-phep-cong-qua-10",
+      "level-2-bai-18-on-tap-chuyen-de-phep-tru-qua-10",
+      "level-2-bai-19-kiem-tra-chu-de-2",
+    ],
     completed: 0,
-    total: 7,
-    color: "#14b8a6",
-    icon: "abacus",
-  },
-  {
-    id: 5,
-    title: "Cộng và trừ trong phạm vi 100",
-    shortTitle: "Cộng trừ trong 100",
-    competency: "Tính toán và vận dụng",
-    lessons: ["Cộng không nhớ", "Trừ không nhớ", "Cộng với số có một chữ số", "Trừ với số có một chữ số", "Tính nhẩm", "Điền số", "Bài toán có lời văn"],
-    completed: 0,
-    total: 7,
-    color: "#3b82f6",
+    total: 11,
+    color: "#f43f5e",
     icon: "plus",
   },
   {
+    id: 3,
+    semester: 1,
+    title: "Chủ đề 3: Làm quen với khối lượng, dung tích",
+    shortTitle: "Khối lượng & dung tích",
+    competency: "Nhận biết, đọc viết, so sánh và tính toán với đơn vị kg và lít",
+    lessons: [
+      "Bài 20: Ki-lô-gam",
+      "Bài 21: Lít",
+      "Bài 22: Thực hành và trải nghiệm với các đơn vị ki-lô-gam, lít",
+      "Bài 23: Luyện tập chung",
+      "Bài 24: Luyện tập thêm về Khối lượng và Dung tích",
+      "Bài 25: Kiểm tra Chủ đề 3",
+    ],
+    lessonSlugs: [
+      "level-3-bai-20-ki-lo-gam",
+      "level-3-bai-21-lit",
+      "level-3-bai-22-thuc-hanh-va-trai-nghiem-voi-cac-don-vi-ki-lo-gam-lit",
+      "level-3-bai-23-luyen-tap-chung",
+      "level-3-bai-24-luyen-tap-them-ve-khoi-luong-va-dung-tich",
+      "level-3-bai-25-kiem-tra-chu-de-3",
+    ],
+    completed: 0,
+    total: 6,
+    color: "#f59e0b",
+    icon: "abacus",
+  },
+  {
+    id: 4,
+    semester: 1,
+    title: "Chủ đề 4: Phép cộng, phép trừ (có nhớ) trong phạm vi 100",
+    shortTitle: "Cộng, trừ có nhớ ≤ 100",
+    competency: "Tính toán và giải toán có nhớ trong phạm vi 100",
+    lessons: [
+      "Bài 26: Phép cộng (có nhớ) số có hai chữ số với số có một chữ số",
+      "Bài 27: Phép cộng (có nhớ) số có hai chữ số với số có hai chữ số",
+      "Bài 28: Luyện tập chung",
+      "Bài 29: Phép trừ (có nhớ) số có hai chữ số cho số có một chữ số",
+      "Bài 30: Phép trừ (có nhớ) số có hai chữ số cho số có hai chữ số",
+      "Bài 31: Luyện tập chung",
+      "Bài 32: Ôn tập phép cộng có nhớ",
+      "Bài 33: Ôn tập phép trừ có nhớ",
+      "Bài 34: Kiểm tra Giữa Học kì 1",
+    ],
+    lessonSlugs: [
+      "level-4-bai-26-phep-cong-co-nho-so-co-hai-chu-so-voi-so-co-mot-chu-so",
+      "level-4-bai-27-phep-cong-co-nho-so-co-hai-chu-so-voi-so-co-hai-chu-so",
+      "level-4-bai-28-luyen-tap-chung",
+      "level-4-bai-29-phep-tru-co-nho-so-co-hai-chu-so-cho-so-co-mot-chu-so",
+      "level-4-bai-30-phep-tru-co-nho-so-co-hai-chu-so-cho-so-co-hai-chu-so",
+      "level-4-bai-31-luyen-tap-chung",
+      "level-4-bai-32-on-tap-phep-cong-co-nho",
+      "level-4-bai-33-on-tap-phep-tru-co-nho",
+      "level-4-bai-34-kiem-tra-giua-hoc-ki-1",
+    ],
+    completed: 0,
+    total: 9,
+    color: "#8b5cf6",
+    icon: "math",
+  },
+  {
+    id: 5,
+    semester: 1,
+    title: "Chủ đề 5: Làm quen với hình phẳng",
+    shortTitle: "Hình phẳng",
+    competency: "Nhận biết điểm, đoạn thẳng, đường cong, đường gấp khúc và hình tứ giác",
+    lessons: [
+      "Bài 35: Điểm, đoạn thẳng, đường thẳng, đường cong, ba điểm thẳng hàng",
+      "Bài 36: Đường gấp khúc. Hình tứ giác",
+      "Bài 37: Thực hành gấp, cắt, ghép, xếp hình. Vẽ đoạn thẳng",
+      "Bài 38: Luyện tập chung",
+      "Bài 39: Kiểm tra Chủ đề 5",
+    ],
+    lessonSlugs: [
+      "level-5-bai-35-iem-doan-thang-duong-thang-duong-cong-ba-diem-thang-hang",
+      "level-5-bai-36-uong-gap-khuc-hinh-tu-giac",
+      "level-5-bai-37-thuc-hanh-gap-cat-ghep-xep-hinh-ve-doan-thang",
+      "level-5-bai-38-luyen-tap-chung",
+      "level-5-bai-39-kiem-tra-chu-de-5",
+    ],
+    completed: 0,
+    total: 5,
+    color: "#06b6d4",
+    icon: "shapes",
+  },
+  {
     id: 6,
-    title: "Toán học trong cuộc sống",
-    shortTitle: "Toán trong cuộc sống",
-    competency: "Vận dụng kiến thức vào tình huống thực tế",
-    lessons: ["Số tròn chục", "Độ dài", "Xăng-ti-mét", "Xem giờ", "Ngày và tuần", "Bài toán thực tế", "Ôn tập tổng hợp", "Thử thách cuối lớp 1"],
+    semester: 1,
+    title: "Chủ đề 6: Ngày – giờ, giờ – phút, ngày – tháng",
+    shortTitle: "Ngày, giờ, tháng",
+    competency: "Xem đồng hồ, xem lịch ngày tháng và tính khoảng thời gian",
+    lessons: [
+      "Bài 40: Ngày - giờ, giờ - phút",
+      "Bài 41: Ngày - tháng",
+      "Bài 42: Thực hành và trải nghiệm xem đồng hồ, xem lịch",
+      "Bài 43: Luyện tập chung",
+      "Bài 44: Kiểm tra Chủ đề 6",
+    ],
+    lessonSlugs: [
+      "level-6-bai-40-ngay-gio-gio-phut",
+      "level-6-bai-41-ngay-thang",
+      "level-6-bai-42-thuc-hanh-va-trai-nghiem-xem-dong-ho-xem-lich",
+      "level-6-bai-43-luyen-tap-chung",
+      "level-6-bai-44-kiem-tra-chu-de-6",
+    ],
+    completed: 0,
+    total: 5,
+    color: "#eab308",
+    icon: "clock",
+  },
+  {
+    id: 7,
+    semester: 1,
+    title: "Chủ đề 7: Ôn tập Học kì 1",
+    shortTitle: "Ôn tập Học kì 1",
+    competency: "Tổng hợp kiến thức số học, hình phẳng và đo lường Học kì 1",
+    lessons: [
+      "Bài 45: Ôn tập phép cộng, phép trừ trong phạm vi 20, 100",
+      "Bài 46: Ôn tập hình phẳng",
+      "Bài 47: Ôn tập đo lường",
+      "Bài 48: Ôn tập chung",
+      "Bài 49: Luyện tập tổng hợp Học kì 1",
+      "Bài 50: Kiểm tra Cuối Học kì 1",
+    ],
+    lessonSlugs: [
+      "level-7-bai-45-on-tap-phep-cong-phep-tru-trong-pham-vi-20-100",
+      "level-7-bai-46-on-tap-hinh-phang",
+      "level-7-bai-47-on-tap-do-luong",
+      "level-7-bai-48-on-tap-chung",
+      "level-7-bai-49-luyen-tap-tong-hop-hoc-ki-1",
+      "level-7-bai-50-kiem-tra-cuoi-hoc-ki-1",
+    ],
+    completed: 0,
+    total: 6,
+    color: "#10b981",
+    icon: "target",
+  },
+  {
+    id: 8,
+    semester: 2,
+    title: "Chủ đề 8: Phép nhân, phép chia",
+    shortTitle: "Phép nhân, phép chia",
+    competency: "Hiểu thừa số, tích, số bị chia, thương và thuộc bảng nhân, chia 2 và 5",
+    lessons: [
+      "Bài 51: Phép nhân",
+      "Bài 52: Thừa số, tích",
+      "Bài 53: Bảng nhân 2",
+      "Bài 54: Bảng nhân 5",
+      "Bài 55: Phép chia",
+      "Bài 56: Số bị chia, số chia, thương",
+      "Bài 57: Bảng chia 2",
+      "Bài 58: Bảng chia 5",
+      "Bài 59: Luyện tập chung",
+      "Bài 60: Luyện tập Bảng nhân, bảng chia 2",
+      "Bài 61: Luyện tập Bảng nhân, bảng chia 5",
+      "Bài 62: Kiểm tra Chủ đề 8",
+    ],
+    lessonSlugs: [
+      "level-8-bai-51-phep-nhan",
+      "level-8-bai-52-thua-so-tich",
+      "level-8-bai-53-bang-nhan-2",
+      "level-8-bai-54-bang-nhan-5",
+      "level-8-bai-55-phep-chia",
+      "level-8-bai-56-so-bi-chia-so-chia-thuong",
+      "level-8-bai-57-bang-chia-2",
+      "level-8-bai-58-bang-chia-5",
+      "level-8-bai-59-luyen-tap-chung",
+      "level-8-bai-60-luyen-tap-bang-nhan-bang-chia-2",
+      "level-8-bai-61-luyen-tap-bang-nhan-bang-chia-5",
+      "level-8-bai-62-kiem-tra-chu-de-8",
+    ],
+    completed: 0,
+    total: 12,
+    color: "#6366f1",
+    icon: "math",
+  },
+  {
+    id: 9,
+    semester: 2,
+    title: "Chủ đề 9: Làm quen với hình khối",
+    shortTitle: "Hình khối",
+    competency: "Nhận dạng và phân biệt đồ vật có dạng khối trụ, khối cầu",
+    lessons: [
+      "Bài 63: Khối trụ, khối cầu",
+      "Bài 64: Luyện tập chung",
+      "Bài 65: Thực hành và kiểm tra về Hình khối",
+    ],
+    lessonSlugs: [
+      "level-9-bai-63-khoi-tru-khoi-cau",
+      "level-9-bai-64-luyen-tap-chung",
+      "level-9-bai-65-thuc-hanh-va-kiem-tra-ve-hinh-khoi",
+    ],
+    completed: 0,
+    total: 3,
+    color: "#14b8a6",
+    icon: "shapes",
+  },
+  {
+    id: 10,
+    semester: 2,
+    title: "Chủ đề 10: Các số trong phạm vi 1 000",
+    shortTitle: "Các số đến 1 000",
+    competency: "Đọc, viết, phân tích trăm-chục-đơn vị và so sánh số đến 1000",
+    lessons: [
+      "Bài 66: Đơn vị, chục, trăm, nghìn",
+      "Bài 67: Các số tròn trăm, tròn chục",
+      "Bài 68: So sánh các số tròn trăm, tròn chục",
+      "Bài 69: Số có ba chữ số",
+      "Bài 70: Viết số thành tổng các trăm, chục, đơn vị",
+      "Bài 71: So sánh các số có ba chữ số",
+      "Bài 72: Luyện tập chung",
+      "Bài 73: Ôn tập chuyên đề Các số có ba chữ số",
+      "Bài 74: Kiểm tra Chủ đề 10",
+    ],
+    lessonSlugs: [
+      "level-10-bai-66-on-vi-chuc-tram-nghin",
+      "level-10-bai-67-cac-so-tron-tram-tron-chuc",
+      "level-10-bai-68-so-sanh-cac-so-tron-tram-tron-chuc",
+      "level-10-bai-69-so-co-ba-chu-so",
+      "level-10-bai-70-viet-so-thanh-tong-cac-tram-chuc-don-vi",
+      "level-10-bai-71-so-sanh-cac-so-co-ba-chu-so",
+      "level-10-bai-72-luyen-tap-chung",
+      "level-10-bai-73-on-tap-chuyen-de-cac-so-co-ba-chu-so",
+      "level-10-bai-74-kiem-tra-chu-de-10",
+    ],
+    completed: 0,
+    total: 9,
+    color: "#3b82f6",
+    icon: "numbers",
+  },
+  {
+    id: 11,
+    semester: 2,
+    title: "Chủ đề 11: Độ dài và đơn vị đo độ dài. Tiền Việt Nam",
+    shortTitle: "Độ dài & Tiền Việt Nam",
+    competency: "Đo, đổi đơn vị dm, m, km và nhận biết, tính toán với tiền Việt Nam",
+    lessons: [
+      "Bài 75: Đề-xi-mét. Mét. Ki-lô-mét",
+      "Bài 76: Giới thiệu tiền Việt Nam",
+      "Bài 77: Thực hành và trải nghiệm đo độ dài",
+      "Bài 78: Luyện tập chung",
+      "Bài 79: Luyện tập thêm về Tiền Việt Nam",
+      "Bài 80: Kiểm tra Giữa Học kì 2",
+    ],
+    lessonSlugs: [
+      "level-11-bai-75-e-xi-met-met-ki-lo-met",
+      "level-11-bai-76-gioi-thieu-tien-viet-nam",
+      "level-11-bai-77-thuc-hanh-va-trai-nghiem-do-do-dai",
+      "level-11-bai-78-luyen-tap-chung",
+      "level-11-bai-79-luyen-tap-them-ve-tien-viet-nam",
+      "level-11-bai-80-kiem-tra-giua-hoc-ki-2",
+    ],
+    completed: 0,
+    total: 6,
+    color: "#f97316",
+    icon: "abacus",
+  },
+  {
+    id: 12,
+    semester: 2,
+    title: "Chủ đề 12: Phép cộng, phép trừ trong phạm vi 1 000",
+    shortTitle: "Cộng, trừ ≤ 1 000",
+    competency: "Đặt tính, tính nhẩm cộng trừ có nhớ và không nhớ trong phạm vi 1000",
+    lessons: [
+      "Bài 81: Phép cộng (không nhớ) trong phạm vi 1000",
+      "Bài 82: Phép cộng (có nhớ) trong phạm vi 1000",
+      "Bài 83: Phép trừ (không nhớ) trong phạm vi 1000",
+      "Bài 84: Phép trừ (có nhớ) trong phạm vi 1000",
+      "Bài 85: Luyện tập chung",
+      "Bài 86: Ôn tập Phép cộng, trừ phạm vi 1000",
+      "Bài 87: Kiểm tra Chủ đề 12",
+    ],
+    lessonSlugs: [
+      "level-12-bai-81-phep-cong-khong-nho-trong-pham-vi-1000",
+      "level-12-bai-82-phep-cong-co-nho-trong-pham-vi-1000",
+      "level-12-bai-83-phep-tru-khong-nho-trong-pham-vi-1000",
+      "level-12-bai-84-phep-tru-co-nho-trong-pham-vi-1000",
+      "level-12-bai-85-luyen-tap-chung",
+      "level-12-bai-86-on-tap-phep-cong-tru-pham-vi-1000",
+      "level-12-bai-87-kiem-tra-chu-de-12",
+    ],
+    completed: 0,
+    total: 7,
+    color: "#a855f7",
+    icon: "plus",
+  },
+  {
+    id: 13,
+    semester: 2,
+    title: "Chủ đề 13: Làm quen với yếu tố thống kê, xác suất",
+    shortTitle: "Thống kê & xác suất",
+    competency: "Thu thập, phân loại, đọc biểu đồ tranh và đánh giá chắc chắn/có thể/không thể",
+    lessons: [
+      "Bài 88: Thu thập, phân loại, kiểm đếm số liệu",
+      "Bài 89: Biểu đồ tranh",
+      "Bài 90: Chắc chắn, có thể, không thể",
+      "Bài 91: Thực hành và trải nghiệm thu thập, phân loại, kiểm đếm số liệu",
+      "Bài 92: Kiểm tra Chủ đề 13",
+    ],
+    lessonSlugs: [
+      "level-13-bai-88-thu-thap-phan-loai-kiem-dem-so-lieu",
+      "level-13-bai-89-bieu-do-tranh",
+      "level-13-bai-90-chac-chan-co-the-khong-the",
+      "level-13-bai-91-thuc-hanh-va-trai-nghiem-thu-thap-phan-loai-kiem-dem-so-lieu",
+      "level-13-bai-92-kiem-tra-chu-de-13",
+    ],
+    completed: 0,
+    total: 5,
+    color: "#0ea5e9",
+    icon: "target",
+  },
+  {
+    id: 14,
+    semester: 2,
+    title: "Chủ đề 14: Ôn tập cuối năm",
+    shortTitle: "Ôn tập cuối năm",
+    competency: "Tổng hợp toàn bộ kiến thức Toán lớp 2 và đánh giá năng lực cuối năm",
+    lessons: [
+      "Bài 93: Ôn tập các số trong phạm vi 1000",
+      "Bài 94: Ôn tập phép cộng, phép trừ trong phạm vi 100",
+      "Bài 95: Ôn tập phép cộng, phép trừ trong phạm vi 1000",
+      "Bài 96: Ôn tập phép nhân, phép chia",
+      "Bài 97: Ôn tập hình học",
+      "Bài 98: Ôn tập đo lường",
+      "Bài 99: Ôn tập kiểm đếm số liệu và lựa chọn khả năng",
+      "Bài 100: Ôn tập chung và Đánh giá năng lực cuối năm",
+    ],
+    lessonSlugs: [
+      "level-14-bai-93-on-tap-cac-so-trong-pham-vi-1000",
+      "level-14-bai-94-on-tap-phep-cong-phep-tru-trong-pham-vi-100",
+      "level-14-bai-95-on-tap-phep-cong-phep-tru-trong-pham-vi-1000",
+      "level-14-bai-96-on-tap-phep-nhan-phep-chia",
+      "level-14-bai-97-on-tap-hinh-hoc",
+      "level-14-bai-98-on-tap-do-luong",
+      "level-14-bai-99-on-tap-kiem-dem-so-lieu-va-lua-chon-kha-nang",
+      "level-14-bai-100-on-tap-chung-va-anh-gia-nang-luc-cuoi-nam",
+    ],
     completed: 0,
     total: 8,
     color: "#22c55e",
-    icon: "clock",
+    icon: "sparkles",
   },
 ];
+
+export const curriculumLessonTitles = curriculum.flatMap((level) => level.lessons);
+
+export function lessonForMapPad(lessonNumber: number) {
+  const requested = Number.isFinite(lessonNumber) ? Math.round(lessonNumber) : 1;
+  const target = Math.max(1, Math.min(curriculumLessonTitles.length, requested));
+  let start = 0;
+
+  for (const levelMeta of curriculum) {
+    const end = start + levelMeta.lessons.length;
+    if (target <= end) {
+      const lessonIndex = target - start - 1;
+      return {
+        level: levelMeta.id,
+        levelMeta,
+        lessonIndex,
+        lessonTitle: levelMeta.lessons[lessonIndex],
+      };
+    }
+    start = end;
+  }
+
+  const levelMeta = curriculum[curriculum.length - 1] ?? curriculum[0];
+  if (!levelMeta) throw new Error("Curriculum is empty");
+  const lessonIndex = Math.max(0, levelMeta.lessons.length - 1);
+  return { level: levelMeta.id, levelMeta, lessonIndex, lessonTitle: levelMeta.lessons[lessonIndex] };
+}
+
+export function advanceCurriculumProgress(
+  placement: PlacementResult,
+  completedLevelId: number,
+  completedLessonIndex: number,
+  lessonsToAdvance = 1,
+): PlacementResult | null {
+  const currentLevelIndex = curriculum.findIndex((level) => level.id === placement.level);
+  const completedLevelIndex = curriculum.findIndex((level) => level.id === completedLevelId);
+  if (
+    currentLevelIndex < 0
+    || completedLevelIndex < 0
+    || !Number.isInteger(placement.lessonIndex)
+    || placement.lessonIndex < 0
+    || !Number.isInteger(completedLessonIndex)
+    || completedLessonIndex < 0
+    || completedLessonIndex >= curriculum[completedLevelIndex].lessons.length
+    || !Number.isInteger(lessonsToAdvance)
+    || lessonsToAdvance < 1
+  ) {
+    return null;
+  }
+
+  const currentLevel = curriculum[currentLevelIndex];
+  if (placement.lessonIndex > currentLevel.lessons.length) return null;
+  const lessonOffset = (levelIndex: number, lessonIndex: number) =>
+    curriculum.slice(0, levelIndex).reduce((sum, level) => sum + level.lessons.length, 0) + lessonIndex;
+  const currentOffset = lessonOffset(currentLevelIndex, placement.lessonIndex);
+  const completedOffset = lessonOffset(completedLevelIndex, completedLessonIndex);
+  if (completedOffset !== currentOffset) return null;
+
+  const nextOffset = Math.min(curriculumLessonTitles.length, currentOffset + lessonsToAdvance);
+  let start = 0;
+  for (const levelMeta of curriculum) {
+    const end = start + levelMeta.lessons.length;
+    if (nextOffset < end) {
+      return { ...placement, level: levelMeta.id, lessonIndex: nextOffset - start };
+    }
+    start = end;
+  }
+
+  const lastLevel = curriculum[curriculum.length - 1];
+  return lastLevel
+    ? { ...placement, level: lastLevel.id, lessonIndex: lastLevel.lessons.length }
+    : null;
+}
 
 export const questions: QuizQuestion[] = [
   {
@@ -399,21 +820,26 @@ export function slugifyTitle(value: string | undefined | null): string {
   return slug || "bai-hoc";
 }
 
+export function lessonSlugFor(level: CurriculumLevel, lessonIndex: number): string {
+  const safeIndex = Math.max(0, Math.min(level.lessons.length - 1, lessonIndex));
+  return level.lessonSlugs?.[safeIndex] ?? `level-${level.id}-${slugifyTitle(level.lessons[safeIndex])}`;
+}
+
 export function getDefaultLessons(): DefaultLessonRecord[] {
   let id = 1;
   const list: DefaultLessonRecord[] = [];
   for (const level of curriculum) {
-    for (const title of level.lessons) {
+    level.lessons.forEach((title, index) => {
       list.push({
         id: id++,
-        slug: `level-${level.id}-${slugifyTitle(title)}`,
+        slug: level.lessonSlugs?.[index] ?? `level-${level.id}-${slugifyTitle(title)}`,
         curriculumLevel: level.id,
         title,
         topic: title,
         competency: level.competency,
         questionCount: 10,
       });
-    }
+    });
   }
   return list;
 }

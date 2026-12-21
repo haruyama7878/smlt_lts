@@ -116,40 +116,15 @@ export default function TeacherExtraClasses({
   }
 
   return (
-    <div className="view-stack teacher-extra-classes-view" style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+    <div className="view-stack teacher-extra-classes-view">
       {/* Thanh chuyển tab lớn: Bảng tin & Tài liệu vs Duyệt học sinh */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: "12px",
-          background: "#ffffff",
-          padding: "12px 18px",
-          borderRadius: "16px",
-          border: "1.5px solid #e9d5ff",
-          boxShadow: "0 4px 14px rgba(124, 58, 237, 0.05)",
-        }}
-      >
-        <div style={{ display: "flex", gap: "10px" }}>
+      <div className="class-extra-toolbar">
+        <div className="class-extra-tabs" role="group" aria-label="Khu vực lớp học thêm">
           <button
             type="button"
             onClick={() => setMainTab("feed")}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "8px",
-              padding: "10px 18px",
-              borderRadius: "12px",
-              fontSize: "13px",
-              fontWeight: 800,
-              cursor: "pointer",
-              border: mainTab === "feed" ? "1.5px solid #8b5cf6" : "1.5px solid transparent",
-              background: mainTab === "feed" ? "#8b5cf6" : "#f5f3ff",
-              color: mainTab === "feed" ? "#ffffff" : "#6b21a8",
-              boxShadow: mainTab === "feed" ? "0 4px 12px rgba(139, 92, 246, 0.25)" : "none",
-            }}
+            className={`class-extra-tab${mainTab === "feed" ? " is-active" : ""}`}
+            aria-pressed={mainTab === "feed"}
           >
             <Icon name="sparkles" size={15} />
             <span>Bảng tin & Kho tài liệu độc quyền</span>
@@ -158,34 +133,13 @@ export default function TeacherExtraClasses({
           <button
             type="button"
             onClick={() => setMainTab("requests")}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "8px",
-              padding: "10px 18px",
-              borderRadius: "12px",
-              fontSize: "13px",
-              fontWeight: 800,
-              cursor: "pointer",
-              border: mainTab === "requests" ? "1.5px solid #8b5cf6" : "1.5px solid transparent",
-              background: mainTab === "requests" ? "#8b5cf6" : "#f5f3ff",
-              color: mainTab === "requests" ? "#ffffff" : "#6b21a8",
-              boxShadow: mainTab === "requests" ? "0 4px 12px rgba(139, 92, 246, 0.25)" : "none",
-            }}
+            className={`class-extra-tab${mainTab === "requests" ? " is-active" : ""}`}
+            aria-pressed={mainTab === "requests"}
           >
             <Icon name="users" size={15} />
             <span>Yêu cầu xin vào lớp</span>
             {pendingCount > 0 && (
-              <span
-                style={{
-                  background: mainTab === "requests" ? "#ffffff" : "#ef4444",
-                  color: mainTab === "requests" ? "#ef4444" : "#ffffff",
-                  fontSize: "11px",
-                  fontWeight: 800,
-                  padding: "1px 7px",
-                  borderRadius: "999px",
-                }}
-              >
+              <span className="class-extra-tab-count">
                 {pendingCount}
               </span>
             )}
@@ -193,24 +147,14 @@ export default function TeacherExtraClasses({
         </div>
 
         {/* Actions bên phải header */}
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+        <div className="class-extra-toolbar-actions">
           {mainTab === "feed" && classrooms.length > 0 && (
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <span style={{ fontSize: "12px", fontWeight: 700, color: "#6b7280" }}>Lớp:</span>
+            <div className="class-extra-picker">
+              <label htmlFor="extra-class-picker">Lớp đang xem</label>
               <select
+                id="extra-class-picker"
                 value={selectedClassId}
                 onChange={(e) => setSelectedClassId(e.target.value)}
-                style={{
-                  padding: "8px 14px",
-                  borderRadius: "10px",
-                  border: "1.5px solid #c084fc",
-                  fontSize: "13px",
-                  fontWeight: 750,
-                  color: "#581c87",
-                  background: "#faf5ff",
-                  outline: "none",
-                  cursor: "pointer",
-                }}
               >
                 {classrooms.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -223,19 +167,7 @@ export default function TeacherExtraClasses({
                 <button
                   type="button"
                   onClick={() => setQrClassroom(activeClassroom)}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "5px",
-                    padding: "8px 12px",
-                    borderRadius: "10px",
-                    border: "1.5px solid #d8b4fe",
-                    background: "#faf5ff",
-                    color: "#7c3aed",
-                    fontSize: "12.5px",
-                    fontWeight: 750,
-                    cursor: "pointer",
-                  }}
+                  className="class-extra-action"
                   title="Xem và tải mã QR lớp học thêm"
                 >
                   <span>📷</span>
@@ -248,20 +180,7 @@ export default function TeacherExtraClasses({
           <button
             type="button"
             onClick={() => setShowCreateModal(true)}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "6px",
-              padding: "8px 14px",
-              borderRadius: "10px",
-              border: "none",
-              background: "linear-gradient(135deg, #a855f7 0%, #7c3aed 100%)",
-              color: "#ffffff",
-              fontSize: "12.5px",
-              fontWeight: 750,
-              cursor: "pointer",
-              boxShadow: "0 2px 8px rgba(124, 58, 237, 0.25)",
-            }}
+            className="class-extra-action is-primary"
           >
             <Icon name="plus" size={15} />
             <span>Mở lớp học thêm mới</span>

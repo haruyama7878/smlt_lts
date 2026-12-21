@@ -82,21 +82,36 @@ export default function Classroom() {
   }
 
   return (
-    <div className="view-stack">
+    <div className="view-stack classroom-page">
       <section className="page-intro classroom-intro">
         <div>
           <span className="eyebrow purple"><Icon name="school" size={16} /> LỚP HỌC CỦA TÔI</span>
           <h1>Lớp học</h1>
           <p>Tạo lớp, chia sẻ mã tham gia và theo dõi học sinh đã vào lớp.</p>
         </div>
-        <button className="primary-button" onClick={() => setModal({ mode: "create" })}>
-          <Icon name="plus" /> Tạo lớp học
-        </button>
+        <div className="classroom-intro-actions">
+          {!loading && (
+            <span className="classroom-total-badge">
+              <Icon name="users" size={15} />
+              {classrooms.length} lớp · {classrooms.reduce((total, item) => total + (item.studentCount ?? 0), 0)} học sinh
+            </span>
+          )}
+          <button className="primary-button" onClick={() => setModal({ mode: "create" })}>
+            <Icon name="plus" /> Tạo lớp học
+          </button>
+        </div>
       </section>
       {error && <p className="student-form-error" role="alert">{error}</p>}
 
       <section className="classroom-grid">
-        {loading && <p>Đang tải lớp học...</p>}
+        {loading && <p className="classroom-loading">Đang tải lớp học...</p>}
+        {!loading && classrooms.length === 0 && (
+          <div className="classroom-empty">
+            <span className="classroom-create-icon"><Icon name="school" size={22} /></span>
+            <strong>Bắt đầu tạo không gian học tập</strong>
+            <p>Tạo lớp đầu tiên, sau đó chia sẻ mã tham gia với học sinh.</p>
+          </div>
+        )}
         {classrooms.map((classroom) => (
           <ClassCard
             key={classroom.id}
@@ -108,11 +123,13 @@ export default function Classroom() {
             onShowQr={() => setQrClassroom(classroom)}
           />
         ))}
-        <button className="classroom-card classroom-create" onClick={() => setModal({ mode: "create" })}>
-          <span className="classroom-create-icon"><Icon name="plus" size={22} /></span>
-          <strong>Tạo lớp học mới</strong>
-          <small>Thêm lớp và học sinh của bạn</small>
-        </button>
+        {!loading && classrooms.length > 0 && (
+          <button className="classroom-card classroom-create" onClick={() => setModal({ mode: "create" })}>
+            <span className="classroom-create-icon"><Icon name="plus" size={22} /></span>
+            <strong>Tạo lớp học mới</strong>
+            <small>Thêm lớp và học sinh của bạn</small>
+          </button>
+        )}
       </section>
 
       {modal && <ClassFormModal modal={modal} onClose={() => setModal(null)} onSaved={saveClassroom} />}
