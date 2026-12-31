@@ -30,9 +30,10 @@ function metadataText(metadata: Record<string, unknown>, key: string, maxLength:
   return typeof value === "string" && value.trim() ? value.trim().slice(0, maxLength) : null;
 }
 
-function metadataRole(metadata: Record<string, unknown>): User["role"] {
-  const role = metadata.role;
-  return role === "teacher" || role === "admin" ? role : "student";
+function resolveTrustedRole(authUser: SupabaseUser): User["role"] {
+  // Only trust server-controlled app_metadata (never client-editable user_metadata).
+  const appMetaRole = (authUser.app_metadata as Record<string, unknown> | undefined)?.role;
+  return appMetaRole === "teacher" || appMetaRole === "admin" ? appMetaRole : "student";
 }
 
 function metadataPlacement(value: unknown): value is PlacementResult {
@@ -49,10 +50,10 @@ export async function getOrCreateAppUser(authUser: SupabaseUser): Promise<User> 
   const displayName = metadataText(metadata, "displayName", 120) ?? authUser.email?.split("@")[0] ?? "Học sinh";
   const savedPlacement = metadataPlacement(metadata.placement) ? metadata.placement : undefined;
   const avatarUrl = metadataText(metadata, "avatarUrl", 5000);
+  const trustedAppRole = resolveTrustedRole(authUser);
   const profile = {
     email: authUser.email ?? `${authUser.id}@supabase.local`,
     displayName,
-    role: metadataRole(metadata),
     avatar: displayName.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "SL",
     firstName: metadataText(metadata, "firstName", 80),
     lastName: metadataText(metadata, "lastName", 80),
@@ -70,20 +71,22 @@ export async function getOrCreateAppUser(authUser: SupabaseUser): Promise<User> 
   };
   const [byAuthId] = await db.select().from(users).where(eq(users.authUserId, authUser.id)).limit(1);
   if (byAuthId) {
-    const [updated] = await db.update(users).set(profile).where(eq(users.id, byAuthId.id)).returning();
+    const nextRole = trustedAppRole !== "student" ? trustedAppRole : byAuthId.role;
+    const [updated] = await db.update(users).set({ ...profile, role: nextRole }).where(eq(users.id, byAuthId.id)).returning();
     return updated;
   }
 
   const [byEmail] = await db.select().from(users).where(eq(users.email, profile.email)).limit(1);
   if (byEmail) {
+    const nextRole = trustedAppRole !== "student" ? trustedAppRole : byEmail.role;
     const [linked] = await db
       .update(users)
-      .set({ ...profile, authUserId: authUser.id, avatarUrl })
+      .set({ ...profile, role: nextRole, authUserId: authUser.id, avatarUrl })
       .where(eq(users.id, byEmail.id))
       .returning();
     return linked;
   }
 
-  const [created] = await db.insert(users).values({ ...profile, authUserId: authUser.id, avatarUrl }).returning();
+  const [created] = await db.insert(users).values({ ...profile, role: trustedAppRole, authUserId: authUser.id, avatarUrl }).returning();
   return created;
 }

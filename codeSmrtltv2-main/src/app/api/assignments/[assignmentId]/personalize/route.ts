@@ -96,7 +96,6 @@ export async function POST(request: Request, { params }: RouteContext) {
     try {
       personalizedQuestions = await generatePersonalizedQuizWithAI({
         studentId: student.id,
-        studentName: student.displayName,
         studentStatus,
         interest: requestedInterest,
         topic: assignment.topic,

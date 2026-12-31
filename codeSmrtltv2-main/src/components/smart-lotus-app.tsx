@@ -715,6 +715,9 @@ export default function SmartLotusApp() {
     try {
       const data = await smartLotusApi.getDashboard(nextRole);
       setDashboard(data);
+      if (data.user?.role === "student" || data.user?.role === "teacher" || data.user?.role === "admin") {
+        setRole(data.user.role);
+      }
       setPlacement(data.placement);
       setAttemptHistory(data.attemptHistory);
       setStudyStreak(data.user.currentStreak);
@@ -771,11 +774,8 @@ export default function SmartLotusApp() {
     let mounted = true;
     void supabase.auth.getSession().then(({ data }) => {
       if (!mounted || !data.session) return;
-      const savedRole = data.session.user.user_metadata?.role;
-      const storedRole = window.localStorage.getItem("smart-lotus-role");
-      const nextRole: Role = savedRole === "teacher" || savedRole === "admin" || savedRole === "student"
-        ? savedRole
-        : storedRole === "teacher" || storedRole === "admin" ? storedRole : "student";
+      const appRole = (data.session.user.app_metadata as Record<string, unknown> | undefined)?.role;
+      const nextRole: Role = appRole === "teacher" || appRole === "admin" ? appRole : "student";
       const savedFirstName = data.session.user.user_metadata?.firstName;
       setRole(nextRole);
       applySessionProfile(data.session.user.user_metadata, data.session.user.email);
@@ -787,14 +787,15 @@ export default function SmartLotusApp() {
 
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!mounted || !session || (event !== "SIGNED_IN" && event !== "USER_UPDATED")) return;
-      const savedRole = session.user.user_metadata?.role;
+      const appRole = (session.user.app_metadata as Record<string, unknown> | undefined)?.role;
+      const nextRole: Role = appRole === "teacher" || appRole === "admin" ? appRole : "student";
       const savedFirstName = session.user.user_metadata?.firstName;
-      setRole(savedRole === "teacher" || savedRole === "admin" ? savedRole : "student");
+      setRole(nextRole);
       applySessionProfile(session.user.user_metadata, session.user.email);
       restorePlacementFromMetadata(session.user.user_metadata);
       if (typeof savedFirstName === "string" && savedFirstName.trim()) setGreetingName(savedFirstName.trim());
       setAuthenticated(true);
-      void loadDashboard(session.user.user_metadata?.role === "teacher" || session.user.user_metadata?.role === "admin" ? session.user.user_metadata.role : "student");
+      void loadDashboard(nextRole);
     });
 
     return () => {
@@ -2501,7 +2502,7 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: (role: Role, firstNa
     { role: "teacher", title: "Giáo viên", description: "Theo dõi lớp học và hỗ trợ học sinh", icon: "school" },
     { role: "admin", title: "Quản trị viên", description: "Vận hành nội dung và hệ thống Smart Lotus", icon: "shield" },
   ];
-  const visibleRoleOptions = mode === "register" ? roleOptions.filter((option) => option.role !== "admin") : roleOptions;
+  const visibleRoleOptions = mode === "register" ? roleOptions.filter((option) => option.role === "student") : roleOptions;
   const availableGrades = schoolLevel ? REGISTRATION_GRADES_BY_LEVEL[schoolLevel] : REGISTRATION_GRADES;
 
   function changeAuthMode(nextMode: AuthMode) {
@@ -2509,7 +2510,7 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: (role: Role, firstNa
     setError("");
     setNotice("");
     setShowRecovery(false);
-    if (nextMode === "register" && selectedRole === "admin") setSelectedRole(null);
+    if (nextMode === "register" && selectedRole && selectedRole !== "student") setSelectedRole("student");
   }
 
   function getSavedRole(metadata: Record<string, unknown>, fallback?: string | null): Role {
@@ -3819,28 +3820,16 @@ function AdminUsersView() {
       setAccountError("");
       setAccountMessage("");
 
-      const roleValue = accountForm.role === "Giáo viên" ? "teacher" : accountForm.role === "Học sinh" ? "student" : "admin";
       const { error } = await supabase.auth.updateUser({
         email: trimmedEmail,
         password: accountForm.password.trim() ? accountForm.password : undefined,
         data: {
           displayName: trimmedName,
           firstName: trimmedName.split(/\s+/).pop() ?? trimmedName,
-          role: roleValue,
         },
       });
 
       if (error) throw error;
-
-      const adminTableUpdate = await supabase.from("users").upsert({
-        email: trimmedEmail,
-        display_name: trimmedName,
-        role: roleValue,
-      }, { onConflict: "email" });
-
-      if (adminTableUpdate.error) {
-        console.warn("Supabase users table sync failed:", adminTableUpdate.error.message);
-      }
 
       setAccountMessage("Tài khoản đã được đồng bộ lên Supabase.");
       setAccountForm((current) => ({ ...current, password: "" }));

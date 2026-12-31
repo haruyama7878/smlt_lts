@@ -1295,7 +1295,6 @@ export async function generateRagQuiz(input: GenerateQuizInput): Promise<Generat
 
 export type PersonalizeAIRequest = {
   studentId: number | string;
-  studentName: string;
   studentStatus: string;
   interest?: string;
   topic?: string;
@@ -1319,21 +1318,20 @@ export async function generatePersonalizedQuizWithAI(
       : "Học sinh mức ổn định: Đề bài cân bằng giữa đếm trực quan và tính nhẩm, phạm vi 10-15 (Mức B, C).";
 
   const systemContent = `Bạn là chuyên gia sư phạm tiểu học hàng đầu tại Việt Nam.
-Nhiệm vụ của bạn là SÁNG TÁC một bộ đề toán 10 câu trắc nghiệm Lớp 1 (Chương trình GDPT 2018) được CÁ NHÂN HÓA ĐẶC BIỆT cho một học sinh cụ thể:
-- Tên học sinh: ${req.studentName}
+Nhiệm vụ của bạn là SÁNG TÁC một bộ đề toán 10 câu trắc nghiệm Lớp 1 (Chương trình GDPT 2018) được CÁ NHÂN HÓA ĐẶC BIỆT cho một học sinh:
 - Năng lực học tập: ${status} (${difficultyHint})
 - Chủ đề / Sở thích em yêu thích nhất: ${interest}
 - Chủ đề bài học: ${topic} (Khối ${level})
 
 YÊU CẦU QUAN TRỌNG:
-1. Hãy lồng ghép TÊN HỌC SINH ("bé ${req.studentName}" hoặc "${req.studentName}") và SỞ THÍCH (${interest}) vào ngữ cảnh, câu chuyện của từng câu hỏi để bé cảm thấy đề toán được viết riêng cho chính mình.
+1. Hãy lồng ghép SỞ THÍCH (${interest}) và cách xưng hô thân thiện ("bạn nhỏ") vào ngữ cảnh, câu chuyện của từng câu hỏi (không sử dụng tên thật cá nhân).
 2. Dùng các EMOJI sinh động minh họa trong đề bài (ví dụ nếu thích khủng long: 🦖, 🦕, 🥚; nếu vũ trụ: 🚀, ⭐, 🪐; nếu động vật: 🐰, 🐶, 🐱; nếu xe cộ: 🚗, 🏎️, 🚂...).
 3. Câu 1-7 là 'normal' (phát triển kỹ năng), Câu 8-10 là 'challenge' (thử thách hứng thú).
 4. Mỗi câu có 4 lựa chọn (options), correctAnswer phải nằm trong options, explanation giải thích rõ ràng, động viên bé.
 5. Toán lớp 1: Phép cộng trừ trong phạm vi 10-20, không nhớ hoặc cộng trừ đơn giản, so sánh số lượng, đếm hình, tìm số còn thiếu.
 6. Trả về ĐÚNG định dạng JSON: { "questions": [ { "id": 1, "phase": "normal", "difficulty": "A", "skill": "...", "prompt": "...", "options": ["...", "...", "...", "..."], "correctAnswer": "...", "explanation": "..." } ] }`;
 
-  const userContent = `Hãy sáng tạo ngay bộ 10 câu hỏi toán độc nhất cho bé ${req.studentName} theo chủ đề "${interest}".`;
+  const userContent = `Hãy sáng tạo ngay bộ 10 câu hỏi toán độc nhất theo chủ đề "${interest}".`;
 
   try {
     const parsed = await fetchParsedAIChat(
@@ -1386,7 +1384,6 @@ YÊU CẦU QUAN TRỌNG:
           isAdaptive: true,
           personalizedFor: {
             studentId: req.studentId,
-            studentName: req.studentName,
             interest,
             status,
             generatedBy: "ai",
