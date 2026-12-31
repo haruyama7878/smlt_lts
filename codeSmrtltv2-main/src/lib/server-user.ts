@@ -38,9 +38,9 @@ function metadataRole(metadata: Record<string, unknown>): User["role"] {
 function metadataPlacement(value: unknown): value is PlacementResult {
   if (!value || typeof value !== "object") return false;
   const placement = value as Partial<PlacementResult>;
-  return Number.isInteger(placement.level) && placement.level! >= 1 && placement.level! <= 6
+  return Number.isInteger(placement.level) && placement.level! >= 1 && placement.level! <= 14
     && Number.isInteger(placement.lessonIndex) && placement.lessonIndex! >= 0
-    && Array.isArray(placement.perLevelCorrect) && placement.perLevelCorrect.length === 6
+    && Array.isArray(placement.perLevelCorrect) && (placement.perLevelCorrect.length === 6 || placement.perLevelCorrect.length === 14)
     && placement.perLevelCorrect.every((count) => Number.isInteger(count) && count >= 0 && count <= 5);
 }
 

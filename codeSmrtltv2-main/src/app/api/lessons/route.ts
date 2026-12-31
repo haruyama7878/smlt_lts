@@ -32,6 +32,6 @@ export async function GET(request: Request) {
     console.warn("Lessons DB query failed, falling back to static curriculum", error);
   }
 
-  // Luôn trả về danh sách bài học chuẩn từ chương trình lớp 1 nếu DB/Auth chưa sẵn sàng
+  // Luôn trả về danh sách bài học chuẩn từ chương trình Toán lớp 2 (Kết nối tri thức) nếu DB/Auth chưa sẵn sàng
   return Response.json({ lessons: getDefaultLessons() });
 }

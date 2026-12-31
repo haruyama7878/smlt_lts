@@ -43,7 +43,7 @@ function validProject(body: Record<string, unknown>): body is Record<string, unk
 } {
   return typeof body.name === "string" && body.name.trim().length > 0 && body.name.length <= 180
     && typeof body.topic === "string" && body.topic.trim().length > 0 && body.topic.length <= 180
-    && Number.isInteger(body.curriculumLevel) && Number(body.curriculumLevel) >= 1 && Number(body.curriculumLevel) <= 6
+    && Number.isInteger(body.curriculumLevel) && Number(body.curriculumLevel) >= 1 && Number(body.curriculumLevel) <= 14
     && validQuestions(body.questions);
 }
 

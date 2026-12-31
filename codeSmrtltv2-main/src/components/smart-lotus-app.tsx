@@ -891,7 +891,7 @@ export default function SmartLotusApp() {
       const compSlug =
         lessonCatalog?.find((l) => l.topic.toLowerCase().includes("cộng") || l.title.toLowerCase().includes("cộng"))?.slug ??
         lessonCatalog?.[0]?.slug ??
-        "level-3-phep-cong-10";
+        "level-1-bai-1-on-tap-cac-so-den-100";
 
       try {
         await smartLotusApi.submitAttempt({
